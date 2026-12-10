@@ -739,3 +739,13 @@ body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidde
     padding-top:calc(16px + var(--app-safe-top,28px))!important;
   }
 }
+
+/* Keep set completion reachable on compact phone viewports. All load conventions
+   remain in the field labels and expanded exercise details; the compact header
+   need not repeat two explanatory sentences above the primary controls. */
+@media (max-width:350px){
+  body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidden):not(.awc-details) .load-convention{display:none}
+  body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidden) .exercise-head{padding:10px 12px 8px!important}
+  body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidden) .suggestion{margin-top:5px!important;padding:3px 0!important}
+  body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidden) .suggestion strong{font-size:18px!important;line-height:1.1!important}
+}

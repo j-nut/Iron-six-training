@@ -63,7 +63,8 @@
   function label(ex){
     const name=nameOf(ex),gear=ex?.requires||ex?.equipment||[];
     if(implementsPerRep(ex)===2)return 'lb each';
-    if(barKind(ex))return 'Plates (lb)';
+    if(barKind(ex)==='barbell')return 'Plate lb total';
+    if(barKind(ex)==='landmine')return 'Plate lb';
     return 'lb';
   }
   const api={unilateral,timed,implementsPerRep,volume,label,numeric,barKind,barWeight,emptyWeight,displayWeight,loggedWeight,loadText};
