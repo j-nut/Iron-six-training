@@ -785,6 +785,13 @@ body.ix-studio .app #sessionCardFoot.sc-overview-toolbar{
 }
 body.ix-studio .app #exerciseList.sc-overview-mode .ix-set-summary{margin-bottom:8px;padding-bottom:8px}
 
+/* Bodyweight and timed rows have fewer fields. Do not reserve blank columns. */
+body.ix-studio .app #exerciseList.sc-overview-mode .bodyweight-exercise :is(.field-labels,.set-row){
+  grid-template-columns:24px minmax(0,1fr) 68px 44px!important
+}
+body.ix-studio .app #exerciseList.sc-overview-mode .bodyweight-exercise.timed-exercise :is(.field-labels,.set-row){
+  grid-template-columns:24px minmax(0,1fr) 44px!important
+}
 /* Keep hidden guided navigation authoritative after all layout rules. */
 body.ix-studio .app #sessionCardNav.sc-hidden{
   display:none!important;

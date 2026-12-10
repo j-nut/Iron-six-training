@@ -103,11 +103,13 @@ async function screenshot(page,name,log=false){
       const bound=list.getBoundingClientRect();
       return {cards:cards.length,visible:cards.filter(n=>n.getBoundingClientRect().height>0).length,rows:rows.length,visibleRows:rows.filter(n=>n.getBoundingClientRect().height>0).length,
         overflow:document.documentElement.scrollWidth>innerWidth+1||cards.some(n=>n.scrollWidth>n.clientWidth+1)||rows.some(n=>n.getBoundingClientRect().right>bound.right+1),
+        bodyweightGrid:cards.filter(n=>n.classList.contains('bodyweight-exercise')).every(n=>getComputedStyle(n.querySelector('.set-row')).gridTemplateColumns.split(' ').length===(n.classList.contains('timed-exercise')?3:4)),
         mode:list.classList.contains('sc-overview-mode'),focus:list.classList.contains('awc-focus'),stale:!!list.querySelector('.sc-set-hidden')};
     });
     assert(overview.mode&&!overview.focus&&!overview.stale,'Overview must clear focused-row state');
     assert.equal(overview.visible,overview.cards,'Every exercise visible in overview');
     assert.equal(overview.visibleRows,overview.rows,'Every set visible in overview');
+    assert(overview.bodyweightGrid,'Bodyweight and hold columns must match their actual visible fields');
     assert(!overview.overflow,'Overview overflows at '+width+': '+JSON.stringify(overview));
     await screenshot(page,'all-exercises-'+width,width===390);
     await page.locator('#scOverview').click();
