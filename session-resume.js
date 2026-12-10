@@ -6,23 +6,13 @@
   window.__ironSixSessionResumeLoaded = true;
 
   // Derive the next incomplete set from real completion state (u.today + finalWorkout).
-  // u.activeSetPointer, if present, is only ever used as a short-circuit hint — it is
-  // always validated against the actual workout/today shape before being trusted, and
-  // silently ignored (falling back to a full scan) whenever it is missing, stale, or
-  // already-complete.
+  // Always scan in order: a formerly valid pointer may skip a set that was undone or
+  // was never completed. Resume must not skip that work.
   function computeTarget(u, workout) {
     if (!u) return null;
     workout = workout || (typeof finalWorkout === 'function' ? finalWorkout(u) : []);
     if (!Array.isArray(workout) || !workout.length) return null;
     const today = u.today || {};
-    const hint = u.activeSetPointer;
-    if (hint && Number.isInteger(hint.ei) && Number.isInteger(hint.i) && hint.ei >= 0 && hint.i >= 0) {
-      const exercise = workout[hint.ei];
-      if (exercise && hint.i < exercise.sets) {
-        const rec = today[`${hint.ei}-${hint.i}`];
-        if (!rec || !rec.done) return {ei: hint.ei, i: hint.i};
-      }
-    }
     for (let ei = 0; ei < workout.length; ei++) {
       const exercise = workout[ei];
       const sets = Number(exercise?.sets) || 0;

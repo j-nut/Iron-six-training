@@ -47,7 +47,7 @@
     const pool=[ex,...(ex._alternatives||[])].filter((candidate,i,all)=>candidate?.name&&candidate.base===ex.base&&(!ex.seedKey||candidate.seedKey===ex.seedKey)&&available(u,candidate)&&painless(u,candidate)&&!used.has(candidate.name.toLowerCase())&&(u.trainingMode!=='circuit'||typeof circuitSuitable!=='function'||circuitSuitable(candidate))&&all.findIndex(x=>x.name===candidate.name)===i);
     const chosen=pool.map((candidate,index)=>({candidate,index,score:selectionPenalty(u,candidate,level)})).sort((a,b)=>a.score-b.score||a.index-b.index)[0]?.candidate||ex;
     const sets=Number(ex.sets)||1;
-    return {...ex,...chosen,sets,priority:ex.priority,_programSlot:ex._programSlot,_anchor:ex._anchor,_difficulty:level,_alternatives:[ex,...(ex._alternatives||[])].filter(x=>x.name!==chosen.name).map(x=>({...x})),prescription:String(chosen.prescription||ex.prescription||'').replace(/^\d+\s*×/,sets+' ×')};
+    return {...ex,...chosen,...(u.trainingMode==='circuit'?{_repPrescription:chosen._repPrescription||chosen.prescription,_unilateral:typeof unilateralByName==='function'?unilateralByName(chosen):chosen._unilateral}:{}),sets,priority:ex.priority,_programSlot:ex._programSlot,_anchor:ex._anchor,_difficulty:level,_alternatives:[ex,...(ex._alternatives||[])].filter(x=>x.name!==chosen.name).map(x=>({...x})),prescription:String(chosen.prescription||ex.prescription||'').replace(/^\d+\s*×/,sets+' ×')};
   }
   function transformWorkout(u,workout){
     // Rendering, changing a saved default, or a calendar tick cannot rewrite a draft.
@@ -87,6 +87,7 @@
         chosen.prescription=String(chosen.prescription).replace(/^\d+\s*×/,chosen.sets+' ×');
         delete chosen._difficultyAnchorLoad;
       }
+      if(u.trainingMode==='circuit'){chosen._repPrescription=chosen._repPrescription||chosen.prescription;chosen._unilateral=typeof unilateralByName==='function'?unilateralByName({...chosen,prescription:chosen._repPrescription}):chosen._unilateral;}
       chosen.prescription=formatPrescription(u,chosen);
       used.add(chosen.name.toLowerCase());return chosen;
     });
@@ -111,7 +112,7 @@
     const level=LEVELS.includes(ex?._difficulty)?ex._difficulty:effectiveFor(u);
     if(level==='heavy'&&Number(base?.load)>0&&typeof roundLoad==='function'){
       const load=roundLoad(Number(base.load),ex,u,'down')||Number(base.load);
-      return load<Number(base.load)?{...base,load,text:`${load} lb × about ${base.target||base.reps}`,detail:'Kept within your configured equipment limit. '+String(base.detail||'')}:base;
+      return load<Number(base.load)?{...base,load,text:`${typeof prescribedLoadText==='function'?prescribedLoadText(ex,load,u):load+' lb'} × about ${base.target||base.reps}`,detail:'Kept within your configured equipment limit. '+String(base.detail||'')}:base;
     }
     if(level!=='light'||!base||base._difficultyAdjusted)return base;
     const prescription=String(ex?.prescription||'');
@@ -124,9 +125,9 @@
     let desired=Number(base.load)*(fromToday?1:reserveFactor);
     if(Number(ex?._difficultyAnchorLoad)>0)desired=Math.min(desired,Number(ex._difficultyAnchorLoad)*reserveFactor);
     let load=typeof roundLoad==='function'?roundLoad(desired,ex,u):Math.max(5,Math.floor(desired/5)*5);
-    if(desired<Number(base.load)&&load>=Number(base.load)&&Number(base.load)>5)load=typeof availableDumbbellWeights==='function'&&availableDumbbellWeights(ex,u)?roundLoad(desired,ex,u,'down'):Math.max(5,Math.floor(desired/5)*5);
+    if(desired<Number(base.load)&&load>=Number(base.load)&&Number(base.load)>5)load=typeof roundLoad==='function'?roundLoad(desired,ex,u,'down'):Math.max(5,Math.floor(desired/5)*5);
     load=Math.min(Number(base.load),load||Number(base.load));
-    return {...base,load,_difficultyAdjusted:true,text:`${load} lb × about ${base.target||base.reps}`,confidence:'Light effort',detail:'Comfortable working resistance; leave about 4 reps in reserve. '+String(base.detail||'')};
+    return {...base,load,_difficultyAdjusted:true,text:`${typeof prescribedLoadText==='function'?prescribedLoadText(ex,load,u):load+' lb'} × about ${base.target||base.reps}`,confidence:'Light effort',detail:'Comfortable working resistance; leave about 4 reps in reserve. '+String(base.detail||'')};
   }
   function installLoadAdjustment(){
     if(root.__ironSixDifficultyLoadsInstalled||typeof baselineLoadObject!=='function'||typeof suggestedLoadObject!=='function')return false;
@@ -146,11 +147,11 @@
       if(weight>0&&reps>0&&Number.isFinite(rir)&&rir<4&&last?.feedback!=='pain'){
         const desired=weight*(30+reps+rir)/(30+(Number(base.reps)||reps)+4);
         const lower=typeof roundLoad==='function'?roundLoad(desired,ex,u):Math.max(5,Math.floor(desired/5)*5);
-        base.load=Math.min(base.load,lower>=weight&&weight>5?Math.max(5,Math.floor(desired/5)*5):lower||weight);
+        base.load=Math.min(base.load,lower>=weight&&weight>5?(typeof roundLoad==='function'?roundLoad(desired,ex,u,'down'):Math.max(5,Math.floor(desired/5)*5)):lower||weight);
       }
       const label=last?.feedback==='pain'?result.label:'Light effort — keep about 4 reps in reserve';
       if(typeof availableDumbbellWeights==='function'&&availableDumbbellWeights(ex,u))base.load=roundLoad(base.load,ex,u,'down');
-      return {...base,label,text:`${label}: try about ${base.load} lb × ${base.reps} next set.`};
+      return {...base,label,text:`${label}: try about ${typeof prescribedLoadText==='function'?prescribedLoadText(ex,base.load,u):base.load+' lb'} × ${base.reps} next set.`};
     };
     return true;
   }

@@ -11,6 +11,7 @@
  * (resistance training 3.5 light – 6 vigorous; circuit training is elevated between stations).
  */
 (function (root) {
+  const accounting=root?.IronSixLoadAccounting||(typeof module!=='undefined'&&module.exports?require('./load-accounting.js'):null);
   const COMPOUND = new Set(['bench', 'chest_press', 'overhead_press', 'squat', 'hinge', 'split_squat', 'pullup', 'row']);
   const PACE_WORK = {steady: 30, balanced: 40, intense: 45};
   const WARMUP_MINUTES = 3, WARMUP_MET = 3.0, AFTERBURN = 1.08;
@@ -33,12 +34,13 @@
     return met;
   }
 
-  function workSeconds(set, circuit, paceWork) {
-    if (circuit) return paceWork;
+  function workSeconds(set, circuit, paceWork, exercise) {
+    if (circuit) return paceWork * (accounting?.unilateral(exercise)?2:1);
     const hold = num(set?.seconds ?? set?.duration);
     if (hold > 0) return Math.min(hold, 180);
     const reps = num(set?.reps);
-    return reps > 0 ? Math.min(reps * 3.5, 120) : 30;
+    if (accounting?.timed(exercise,set)) return reps > 0 ? Math.min(reps,180) : 30;
+    return reps > 0 ? Math.min(reps * 3.5 * (accounting?.unilateral(exercise)?2:1), 240) : 30;
   }
 
   // Typical time per set when the session's real length is unknown (logged after the fact, or old data).
@@ -70,7 +72,7 @@
 
     let workMinutes = 0, workKcal = 0;
     for (const {set, exercise} of sets) {
-      const minutes = workSeconds(set, circuit, paceWork) / 60;
+      const minutes = workSeconds(set, circuit, paceWork, exercise) / 60;
       workMinutes += minutes;
       workKcal += kcalPerMinute(workMet(set, exercise, light), kg) * minutes;
     }

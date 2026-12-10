@@ -12,7 +12,7 @@
   const esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
   function estimatedMax(weight,reps,rir=0){
     const w=num(weight),r=num(reps),reserve=clamp(num(rir),0,5);
-    if(!w||!r)return 0;
+    if(w<=0||r<=0||!Number.isInteger(r))return 0;
     return Math.round(w*(1+clamp(r+reserve,1,15)/30)*10)/10;
   }
   function flattenHistory(user){
@@ -20,9 +20,9 @@
     for(const session of user?.history||[]){
       for(const exercise of session.details||[]){
         for(const set of exercise.sets||[]){
-          const weight=num(set.weight),reps=num(set.reps),rir=num(set.rir);
-          if(set.done===false || (set.done!==true && !(reps>0 || num(set.seconds)>0 || num(set.duration)>0)))continue;
-          rows.push({ts:num(session.ts),date:session.date||'',workoutKey:session.workoutKey||'',exercise:exercise.name||'Exercise',base:exercise.base||'',weight,reps,rir,volume:Math.max(0,weight)*Math.max(0,reps),e1rm:estimatedMax(weight,reps,rir)});
+          const weight=window.IronSixLoadAccounting?.timed(exercise,set)?0:window.IronSixLoadAccounting?.numeric(set.weight)??num(set.weight),reps=window.IronSixLoadAccounting?.timed(exercise,set)?0:num(set.reps),rir=num(set.rir);
+          if(set.done===false || (set.done!==true && !(num(set.reps)>0 || num(set.seconds)>0 || num(set.duration)>0)))continue;
+          rows.push({ts:num(session.ts),date:session.date||'',workoutKey:session.workoutKey||'',exercise:exercise.name||'Exercise',base:exercise.base||'',weight,reps,rir,volume:window.IronSixLoadAccounting?.volume(exercise,set)??Math.max(0,weight)*Math.max(0,reps),e1rm:window.IronSixLoadAccounting?.timed(exercise,set)?0:estimatedMax(weight,reps,rir)});
         }
       }
     }
@@ -31,7 +31,7 @@
   function muscleFreshness(user,now=Date.now()){
     const result={};
     for(const muscle of MUSCLES){
-      const sessions=(user?.history||[]).filter(h=>(h.muscles||[]).map(String).map(x=>x.toLowerCase()).some(x=>x===muscle||x.includes(muscle))&&num(h.ts)>0).sort((a,b)=>num(b.ts)-num(a.ts));
+      const sessions=(user?.history||[]).filter(h=>(h.muscles||[]).map(String).map(x=>x.toLowerCase()).some(x=>x===muscle||x.includes(muscle))&&num(h.ts)>0&&num(h.ts)<=now).sort((a,b)=>num(b.ts)-num(a.ts));
       if(!sessions.length){result[muscle]={score:100,label:'Ready',hours:null,recentSessions:0};continue}
       const hours=Math.max(0,(now-num(sessions[0].ts))/36e5),recentSessions=sessions.filter(h=>now-num(h.ts)<=72*36e5).length;
       const score=clamp(Math.round((hours/72)*100-Math.max(0,recentSessions-1)*12),0,100);

@@ -155,3 +155,12 @@ test('auto-scroll does NOT fire on an ordinary re-render (editing a set, saving 
   assert.deepEqual(a.errors,[]);
   a.close();
 });
+
+test('when an earlier set is undone, resume cannot skip it because of a previously valid hint',async()=>{
+  const a=app();
+  try{a.loadResumeModule();await a.settle();
+    const workout=a.run('finalWorkout(activeUser())');assert(workout.length>=2);
+    a.run('activeUser().activeSetPointer={ei:1,i:0};activeUser().today={};');
+    assertTarget(a,{ei:0,i:0});
+  }finally{a.close()}
+});

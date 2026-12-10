@@ -23,7 +23,7 @@ test('unfinished edits and deliberate blanks survive a reload and reset remains 
   const reps=a.w.document.querySelector('.reps');reps.value='';reps.dispatchEvent(new a.w.Event('input'));
   // Unsent revisions of one row are rewritten in place: one record holding the latest (blank) reps.
   assert.equal(a.w.IronSixJournal.all().filter(e=>e.kind==='set').length,1);
-  assert.equal(a.w.IronSixJournal.all().at(-1).weight_text,'42.5');assert.equal(a.w.IronSixJournal.all().at(-1).reps_text,'');
+  assert.equal(a.w.IronSixJournal.all().at(-1).weight_text,'87.5');assert.equal(a.w.IronSixJournal.all().at(-1).reps_text,'');
   assert.equal(a.w.IronSixJournal.all().at(-1).completed,false);
   const snapshot=a.storage();a.close();
   const b=app(snapshot);await b.w.IronSixJournal.hydrated;
@@ -31,7 +31,7 @@ test('unfinished edits and deliberate blanks survive a reload and reset remains 
   assert.equal(b.w.document.querySelector('.weight').value,'42.5');
   assert.equal(b.w.document.querySelector('.reps').value,'');
   b.run('resetWorkout()');
-  assert(b.w.IronSixJournal.replay(b.run('activeUser().id')).some(s=>s.status==='archived'&&s.today['0-0'].weight==='42.5'));
+  assert(b.w.IronSixJournal.replay(b.run('activeUser().id')).some(s=>s.status==='archived'&&s.today['0-0'].weight==='87.5'));
   assert.deepEqual(b.errors,[]);b.close();
 });
 test('offline queue, late acknowledgements, and account boundaries retain newer edits',async()=>{

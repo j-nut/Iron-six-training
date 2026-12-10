@@ -176,7 +176,7 @@
       foot.id = 'sessionCardFoot';
       foot.innerHTML = '<button class="btn secondary" id="scOverview" type="button">All exercises</button>';
       list.after(foot);
-      foot.querySelector('#scOverview').addEventListener('click', () => { showAll = !showAll; apply(); });
+      foot.querySelector('#scOverview').addEventListener('click', () => { showAll = !showAll; apply(); window.IronSixActiveWorkoutClean?.apply(); ($('sessionCardFoot')?.classList.contains('sc-hidden')||!showAll?$('sessionCardNav'):$('sessionCardFoot'))?.scrollIntoView({behavior:'smooth',block:'start'}); });
     }
     if (!$('sessionReview')) {
       const review = document.createElement('div');
@@ -233,13 +233,19 @@
     const cta = $('finishBtn')?.closest('.cta') || null;
     began ||= anyLogged(user);
     const started = began;
-    const today = $('today');
+    const today = $('today'),list=$('exerciseList'),foot=$('sessionCardFoot');
+    const expanded=showAll&&!isCircuit(user)&&all.length>0;
+    list?.classList.toggle('sc-overview-mode',expanded);
+    foot?.classList.toggle('sc-overview-toolbar',expanded);
+    if(expanded){list.classList.remove('awc-focus');if(foot?.nextElementSibling!==list)list.before(foot);}
+    else if(foot&&list?.nextElementSibling!==foot)list.after(foot);
+    $('scOverview')?.setAttribute('aria-expanded',String(expanded));
     today?.classList.toggle('session-prestart', !started && !isCircuit(user));
     // Circuit mode keeps its full header; its timer panel is the guide there.
     today?.classList.toggle('session-compact', !isCircuit(user));
 
     if (isCircuit(user) || showAll || !all.length) {
-      all.forEach(card=>card.classList.remove('sc-set-focus'));
+      all.forEach(card=>{card.classList.remove('sc-set-focus');card.querySelectorAll('.sc-set-hidden').forEach(row=>row.classList.remove('sc-set-hidden'));});
       showEverything();
       $('sessionCardFoot')?.classList.toggle('sc-hidden', isCircuit(user) || !all.length);
       cta?.classList.remove('sc-hidden');

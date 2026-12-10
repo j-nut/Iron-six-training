@@ -9,11 +9,11 @@
       const completed=window.IronSixProgressV2?.completedSet?.(s)??(s?.done!==false&&(s?.done===true||(s?.done==null&&(n(s?.reps)>0||n(s?.seconds)>0||n(s?.duration)>0))));
       if(!completed)continue;
       const w=n(s.weight),r=n(s.reps),rir=s.rir==null||String(s.rir).trim()===''?null:Number(s.rir);
-      sets++;volume+=w*r;if(rir!=null&&Number.isFinite(rir)&&rir>=0&&rir<=1)hard++;
+      sets++;volume+=window.IronSixLoadAccounting?.volume(ex,s)??w*r;if(rir!=null&&Number.isFinite(rir)&&rir>=0&&rir<=1)hard++;
     }
     return {sets,volume,hard};
   }
-  const bestE1=session=>{const out=new Map();for(const ex of session?.details||[])for(const s of ex.sets||[]){if(s?.done===false)continue;const w=n(s.weight),r=n(s.reps);if(!w||!r||r>30)continue;const rir=s.rir==null||String(s.rir).trim()===''?0:n(s.rir);const e=w*(1+(r+rir)/30),key=String(ex.name||'').toLowerCase();if(e>(out.get(key)||0))out.set(key,e)}return out};
+  const bestE1=session=>{const out=new Map();for(const ex of session?.details||[])for(const s of ex.sets||[]){if(s?.done===false||window.IronSixLoadAccounting?.timed(ex,s))continue;const w=n(s.weight),r=n(s.reps);if(!w||!r||r>30)continue;const rir=s.rir==null||String(s.rir).trim()===''?0:n(s.rir);const e=w*(1+(r+rir)/30),key=String(ex.name||'').toLowerCase();if(e>(out.get(key)||0))out.set(key,e)}return out};
   // Lifts whose last two sessions both fell at least 3% short of their best in the prior four weeks.
   function decliningLifts(history,now){
     const byLift=new Map();

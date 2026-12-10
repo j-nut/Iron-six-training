@@ -24,7 +24,7 @@ function createApp(){
 test('Studio design is active on the real web entrypoint and copied into the native Android bundle',()=>{
   const html=fs.readFileSync('index.html','utf8');
   assert.match(html,/<body class="ix-studio">/);
-  assert(html.includes('href="studio-ui.css?v=6"'));
+  assert(html.includes('href="studio-ui.css?v=8"'));
   assert(html.includes('src="studio-ui.js?v=4"'));
   const android=fs.readFileSync('scripts/build-android-web.mjs','utf8');
   assert(android.includes("'studio-ui.css'"));
@@ -66,7 +66,7 @@ test('the running workout receives the new hierarchy without changing input iden
     assert.equal(card.querySelectorAll('.ix-set-summary').length,1);
     input.value='37.5';
     input.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-    assert.equal(a.run("activeUser().today['0-0'].weight"),'37.5');
+    assert.equal(a.run("activeUser().today['0-0'].weight"),'82.5');
     assert.deepEqual(a.errors,[]);
   }finally{a.close()}
 });

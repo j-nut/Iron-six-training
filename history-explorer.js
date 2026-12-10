@@ -4,16 +4,17 @@
   const DAY = 864e5;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number = value => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+  const weight = value => window.IronSixLoadAccounting ? window.IronSixLoadAccounting.numeric(value) : number(value);
   const completed = s => s && s.done !== false && (s.done === true || Number(s.reps) > 0 || Number(s.seconds) > 0 || Number(s.duration) > 0);
   const sets = e => (Array.isArray(e?.sets) ? e.sets : []).filter(completed);
   const details = h => (Array.isArray(h?.details) ? h.details : []).filter(e => sets(e).length);
-  const timed = e => /^(?:\d+\s*[×x]\s*)?\d+(?:\s*[–-]\s*\d+)?\s*s(?:ec(?:ond)?s?)?\b/i.test(String(e?.prescription||'').trim());
+  const timed = e => window.IronSixLoadAccounting?.timed(e) ?? /^(?:\d+\s*[×x]\s*)?\d+(?:\s*[–-]\s*\d+)?\s*s(?:ec(?:ond)?s?)?\b/i.test(String(e?.prescription||'').trim());
   const repSets = e => timed(e) ? [] : sets(e).filter(s=>!(number(s.seconds ?? s.duration)>0));
-  const stamp = h => Number.isFinite(Number(h?.ts)) && Number(h.ts) > 0 ? Number(h.ts) : 0;
+  const stamp = h => Number.isFinite(Number(h?.ts)) && Number(h.ts) > 0 && Number(h.ts) <= 8.64e15 ? Number(h.ts) : 0;
   const date = h => stamp(h) ? new Date(stamp(h)).toLocaleString(undefined, {year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : String(h.date || 'Date unavailable');
   const volume = e => repSets(e).reduce((total, s) => {
-    const w = number(s.weight), r = number(s.reps);
-    return total + (w > 0 && r > 0 ? w * r : 0);
+    const w = weight(s.weight), r = number(s.reps);
+    return total + (window.IronSixLoadAccounting?.volume(e,s) ?? (w > 0 && r > 0 ? w * r : 0));
   }, 0);
   const count = h => Array.isArray(h.details) && h.details.length ? details(h).reduce((sum,e)=>sum+sets(e).length,0) : Math.max(0, number(h.sets) || 0);
   function sessions(user) {
@@ -41,18 +42,18 @@
         const key=String(e.name||'').trim().toLowerCase();
         if(!key)continue;
         const group=grouped.get(key)||{name:e.name,sets:[]};
-        group.sets.push(...repSets(e).filter(s=>number(s.weight)>=0&&number(s.weight)!=null&&number(s.reps)>0));grouped.set(key,group);
+        group.sets.push(...repSets(e).filter(s=>weight(s.weight)>=0&&weight(s.weight)!=null&&number(s.reps)>0));grouped.set(key,group);
       }
       for(const [key,e] of grouped) {
         if(!e.sets.length)continue;
         const prior=baseline.get(key),heaviest=bestSet(e.sets);
         // One record per exercise per workout. Compare to earlier workouts, never another
         // set in the same workout. More reps only count at a previously logged load.
-        const loadPR=prior&&number(heaviest.weight)>prior.weight;
-        const repSet=prior&&bestSet(e.sets.filter(s=>prior.reps.has(number(s.weight))&&number(s.reps)>prior.reps.get(number(s.weight))));
+        const loadPR=prior&&weight(heaviest.weight)>prior.weight;
+        const repSet=prior&&bestSet(e.sets.filter(s=>prior.reps.has(weight(s.weight))&&number(s.reps)>prior.reps.get(weight(s.weight))));
         if(loadPR||repSet)records.push({name:e.name,ts:stamp(h),type:loadPR?'Heaviest load':'More reps at this weight',set:loadPR?heaviest:repSet});
         const next=prior||{weight:0,reps:new Map()};
-        for(const s of e.sets){const w=number(s.weight);next.weight=Math.max(next.weight,w);next.reps.set(w,Math.max(next.reps.get(w)||0,number(s.reps)));}
+        for(const s of e.sets){const w=weight(s.weight);next.weight=Math.max(next.weight,w);next.reps.set(w,Math.max(next.reps.get(w)||0,number(s.reps)));}
         baseline.set(key,next);
       }
     }
@@ -62,7 +63,7 @@
     if(!weekKeys.has(cursor.getTime()))cursor.setDate(cursor.getDate()-7);
     while(weekKeys.has(cursor.getTime())){streak++;cursor.setDate(cursor.getDate()-7);}
     const timed=all.filter(h=>number(h.elapsedMinutes)>0),last30=records.filter(r=>r.ts>=now-30*DAY).reverse();
-    return {...summarize(all),reps:all.reduce((sum,h)=>sum+details(h).reduce((n,e)=>n+repSets(e).reduce((r,s)=>r+Math.max(0,number(s.reps)||0),0),0),0),
+    return {...summarize(all),reps:all.reduce((sum,h)=>sum+details(h).reduce((n,e)=>n+repSets(e).reduce((r,s)=>r+Math.max(0,number(s.reps)||0)*(window.IronSixLoadAccounting?.unilateral(e)?2:1),0),0),0),
       sessions7:dated.filter(h=>stamp(h)>=now-7*DAY).length,weeklyStreak:streak,
       elapsedMinutes:Math.round(timed.reduce((sum,h)=>sum+number(h.elapsedMinutes),0)),timedSessions:timed.length,
       records:last30,datedSessions:dated.length};
@@ -81,7 +82,7 @@
       (h.records.length?'<div class="history-record"><span>Latest record</span><strong>'+esc(h.records[0].name)+'</strong><p>'+esc(setLabel(h.records[0].set))+' · '+esc(h.records[0].type)+'</p></div>':'')+
       '<details class="history-lifetime" '+(moreOpen?'open':'')+'><summary>More of your progress</summary><p>'+fmt(h.reps)+' reps completed · '+fmt(h.volume)+' logged lb-reps</p><p>'+(h.timedSessions?fmt(h.elapsedMinutes)+' min of logged session time across '+h.timedSessions+' of '+h.sessions+' workouts.':'No session time recorded yet.')+'</p>'+
       (h.records.length>1?'<ul>'+h.records.slice(1,6).map(r=>'<li>'+esc(r.name)+': '+esc(setLabel(r.set))+' · '+esc(r.type)+'</li>').join('')+'</ul>':'')+
-      '<p class="history-compare">Records beat an earlier workout: a heavier load, or more reps at the same load. Your first entry sets the baseline. Time uses saved elapsed minutes, which include a warm-up allowance; planned minutes are excluded. Volume uses load as entered, without doubling dumbbells or estimating bodyweight. Weekly streaks allow rest days and stay active through the following week.</p></details>';
+      '<p class="history-compare">Records beat an earlier workout: a heavier load, or more reps at the same load. Your first entry sets the baseline. Time uses saved elapsed minutes, which include a warm-up allowance; planned minutes are excluded. Volume counts both dumbbells and both prescribed sides when applicable, using the weight of each implement as entered. Bodyweight is not estimated. Weekly streaks allow rest days and stay active through the following week.</p></details>';
   }
   function exerciseSessions(user, name) {
     return sessions(user).flatMap(h => {
@@ -91,19 +92,19 @@
   }
   function bestSet(items) {
     // Return one actual set, never the heaviest load and highest reps from different sets.
-    return items.filter(s => number(s.weight) != null && number(s.reps) > 0)
-      .slice().sort((a,b)=>number(b.weight)-number(a.weight)||number(b.reps)-number(a.reps))[0] || null;
+    return items.filter(s => weight(s.weight) != null && number(s.reps) > 0)
+      .slice().sort((a,b)=>weight(b.weight)-weight(a.weight)||number(b.reps)-number(a.reps))[0] || null;
   }
   function setLabel(s) {
     if (!s) return 'No comparable load and reps';
-    return (number(s.weight) == null ? 'Load not entered' : String(s.weight) + ' lb') + ' × ' + String(s.reps) + ' reps';
+    return (weight(s.weight) == null ? 'Load not entered' : s.barContribution!=null ? Math.max(0,weight(s.weight)-Number(s.barContribution))+' lb plates' : String(weight(s.weight)) + ' lb') + ' × ' + String(s.reps) + ' reps';
   }
   function csv(list) {
     // Prevent spreadsheet formulas in imported names or raw recorded values.
     const cell = v => '"' + String(v ?? '').replace(/^[ \t\r\n]*[=+@-]/, m => "'" + m).replace(/"/g,'""') + '"';
     const out = [['Date','Workout','Mode','Exercise','Set','Weight (lb as logged)','Reps','RIR','Seconds']];
     for (const h of list) for (const e of details(h)) sets(e).forEach((s,i) => out.push([
-      stamp(h) ? new Date(stamp(h)).toISOString() : h.date, h.name,h.trainingMode || 'traditional',e.name,i+1,s.weight,s.reps,s.rir,s.seconds ?? s.duration ?? ''
+      stamp(h) ? new Date(stamp(h)).toISOString() : h.date, h.name,h.trainingMode || 'traditional',e.name,Number.isInteger(s.setIndex)?s.setIndex+1:e.sets.indexOf(s)+1,s.weight,s.reps,s.rir,s.seconds ?? s.duration ?? ''
     ]));
     return out.map(row=>row.map(cell).join(',')).join('\r\n');
   }
@@ -167,13 +168,13 @@
           const earlier=exerciseSessions(user,e.name).find(t=>stamp(t.session)>0&&stamp(t.session)<stamp(h));
           return '<div class="history-exercise"><h3>'+esc(e.name)+'</h3><button type="button" class="btn secondary" data-history-exercise="'+esc(e.name)+'">View exercise progress</button>'+
             '<p class="history-compare">'+(earlier?'Previous session · '+esc(date(earlier.session))+': '+esc(earlier.sets.map(setLabel).join(' · ')):'First recorded session for this exercise, or no earlier dated record.')+'</p>'+
-            '<div class="history-table"><table><caption>'+esc(e.name)+' — completed sets</caption><thead><tr><th>Set</th><th>lb as logged</th><th>Reps</th><th>RIR</th><th>Hold (sec)</th></tr></thead><tbody>'+
-            sets(e).map((s,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(s.weight==null||s.weight===''?'—':s.weight)+'</td><td>'+esc(s.reps==null||s.reps===''?'—':s.reps)+'</td><td>'+esc(s.rir==null||s.rir===''?'—':s.rir)+'</td><td>'+esc(s.seconds??s.duration??'—')+'</td></tr>').join('')+'</tbody></table></div></div>';
+            '<div class="history-table"><table><caption>'+esc(e.name)+' — completed sets</caption><thead><tr><th>Set</th><th>Load (lb)</th><th>Reps</th><th>RIR</th><th>Hold (sec)</th></tr></thead><tbody>'+
+            sets(e).map((s,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(s.weight==null||s.weight===''?'—':s.barContribution!=null?Math.max(0,Number(s.weight)-Number(s.barContribution))+' plates':s.weight)+'</td><td>'+esc(s.reps==null||s.reps===''?'—':s.reps)+'</td><td>'+esc(s.rir==null||s.rir===''?'—':s.rir)+'</td><td>'+esc(s.seconds??s.duration??'—')+'</td></tr>').join('')+'</tbody></table></div></div>';
         }).join('')||'<p class="note">This older session has a summary only. No individual sets were recorded.</p>')+'</details>';
     }).join('') || '<div class="note">'+(sessions(user).length?'No sessions match these filters. Clear filters to see your full history.':'Complete your first workout to see your sets and progress here.')+'</div>';
     host.querySelectorAll('[data-history-exercise]').forEach(button=>button.onclick=()=>{update('exercise',button.dataset.historyExercise);document.getElementById('historyExercise').focus()});
     if(list.length>limit){const more=document.createElement('button');more.type='button';more.className='btn secondary';more.textContent='Show 20 more sessions';more.onclick=()=>{limit+=20;render()};host.append(more)}
-    const note=document.createElement('p');note.className='note';note.textContent='Volume = entered load × completed reps. Bodyweight, timed holds and unentered loads are not estimated. Dumbbell loads stay exactly as logged. RIR = reps left in reserve; — = not entered. kcal est. = a rough range from body weight, session time and how hard your sets were; strength training cannot be measured precisely, so treat it as a guide, not a target.';host.append(note);
+    const note=document.createElement('p');note.className='note';note.textContent='Volume includes both implements and prescribed sides; barbell volume includes the bar, and landmine volume uses nominal resistance. New barbell entries display plates; older entries retain their original values. Bodyweight, timed holds and unentered loads are excluded. RIR = reps left in reserve; — = not entered. kcal est. = a rough range from body weight, session time and how hard your sets were; strength training cannot be measured precisely, so treat it as a guide, not a target.';host.append(note);
     if (tools.contains(document.getElementById(focusedId))) {
       const replacement=document.getElementById(focusedId);replacement?.focus();
       if(selection)replacement?.setSelectionRange(...selection);

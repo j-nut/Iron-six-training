@@ -91,9 +91,9 @@
   }
 
   function createCounter(rule,options){
-    const config={...rule,...(options||{})},inverted=config.top<config.bottom,atTop=v=>inverted?v<=config.top:v>=config.top,atBottom=v=>inverted?v>=config.bottom:v<=config.bottom;let samples=[],reps=[],armed=false,bottomed=false,repStart=0,extreme=null,lostSince=null,firstAt=null,dropped=0,rejected=0,phase='waiting',angleNow=null,message='',recent=[],lastAt=null,lastUsableAt=null,measurementValid=false;
-    function reset(){samples=[];reps=[];armed=false;bottomed=false;repStart=0;extreme=null;lostSince=null;firstAt=null;dropped=0;rejected=0;phase='waiting';angleNow=null;message='';recent=[];lastAt=null;lastUsableAt=null;measurementValid=false}
-    function interrupt(){samples=[];armed=false;bottomed=false;repStart=0;extreme=null;lostSince=null;recent=[];firstAt=null;lastAt=null;lastUsableAt=null;measurementValid=false;phase='lost';angleNow=null;message='Tracking paused. Start again from the top.'}
+    const config={...rule,...(options||{})},inverted=config.top<config.bottom,atTop=v=>inverted?v<=config.top:v>=config.top,atBottom=v=>inverted?v>=config.bottom:v<=config.bottom;let samples=[],reps=[],armed=false,bottomed=false,repStart=0,extreme=null,lostSince=null,firstAt=null,dropped=0,rejected=0,phase='waiting',angleNow=null,message='',recent=[],lastAt=null,lastUsableAt=null,measurementValid=false,lastSide=null;
+    function reset(){samples=[];reps=[];armed=false;bottomed=false;repStart=0;extreme=null;lostSince=null;firstAt=null;dropped=0;rejected=0;phase='waiting';angleNow=null;message='';recent=[];lastAt=null;lastUsableAt=null;measurementValid=false;lastSide=null}
+    function interrupt(){samples=[];armed=false;bottomed=false;repStart=0;extreme=null;lostSince=null;recent=[];firstAt=null;lastAt=null;lastUsableAt=null;measurementValid=false;lastSide=null;phase='lost';angleNow=null;message='Tracking paused. Start again from the top.'}
     // True once the recent past is more blind than seeing. Judged only on a full window, so a
     // set never starts out "low quality". Independent of the identity lock: a locked person the
     // counter cannot actually see is still a person whose reps it must not invent.
@@ -129,6 +129,8 @@
         else if(subjectPresent)message='User lock held · reacquiring the working-side pose.';
         return state();
       }
+      if(side!==null&&lastSide!==null&&side!==lastSide)rearm('Working side changed. Start again from the top.');
+      if(side!==null)lastSide=side;
       lostSince=null;lastUsableAt=t;measurementValid=true;samples.push({t,value:raw});while(samples.length>SMOOTHING||(samples.length>1&&t-samples[0].t>140))samples.shift();const value=median(samples.map(x=>x.value));angleNow=Math.round(value);message='';
       if(!armed){if(atTop(value)){armed=true;repStart=t;extreme=value;phase='top'}else{phase='waiting';message='Start from the top of the movement.'}return state()}
       extreme=extreme===null?value:(inverted?Math.max(extreme,value):Math.min(extreme,value));

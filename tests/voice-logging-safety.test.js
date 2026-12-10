@@ -61,7 +61,7 @@ test('a spoken rep count does complete the set',async()=>{
     a.run("IronSixPoseSpike.handleVoice('set done')");
     const saved=a.json(`activeUser().today['${index}-0']`);
     assert.equal(saved.reps,'8','the spoken reps are what gets logged');
-    assert.equal(saved.weight,'225');
+    assert.equal(saved.weight,'270');
     assert.equal(saved.done,true,'a set with real reps must still complete normally');
   }finally{try{a.run('IronSixPoseSpike.close()')}catch(_){}a.close()}
 });
@@ -77,7 +77,7 @@ test('voice reaches the visible row after a background re-render',async()=>{
     const row=a.w.document.querySelector(`#exerciseList [data-exercise-index="${index}"] .set-row`);
     assert.equal(row.querySelector('.weight').value,'185','the value must land on the row the user can see');
     assert.equal(row.querySelector('.reps').value,'8');
-    assert.equal(a.json(`activeUser().today['${index}-0']`).weight,'185');
+    assert.equal(a.json(`activeUser().today['${index}-0']`).weight,'230');
   }finally{try{a.run('IronSixPoseSpike.close()')}catch(_){}a.close()}
 });
 
@@ -144,4 +144,30 @@ test('ambiguous or absurd speech still writes nothing',()=>{
   assert.equal(V.parseCommand('101 reps').reps,null);
   assert.equal(V.parseCommand('9999 pounds').weight,null);
   assert.equal(V.parseCommand('50 rir').rir,null);
+});
+
+test('voice confirmation belongs to one set and one assistant opening only',async()=>{
+  const a=app();
+  try{
+    const {index,card}=await openAssistant(a);
+    a.run("IronSixPoseSpike.handleVoice('8 reps')");
+    a.run("IronSixPoseSpike.close()");
+    await a.run(`IronSixPoseSpike.open(document.querySelector('[data-exercise-index="${index}"]'),finalWorkout(activeUser())[${index}])`);
+    a.run("IronSixPoseSpike.handleVoice('set done')");
+    assert.notEqual(a.json(`activeUser().today['${index}-0']`).done,true);
+    a.run("IronSixPoseSpike.handleVoice('8 reps set done')");
+    a.run("IronSixPoseSpike.handleVoice('set done')");
+    assert.equal(a.json(`activeUser().today['${index}-0']`).done,true);
+    assert.notEqual(a.json(`activeUser().today['${index}-1']||{}`).done,true);
+  }finally{a.close()}
+});
+test('a camera open on one profile cannot log a set into a different profile',async()=>{
+  const a=app();
+  try{
+    const {index}=await openAssistant(a);
+    a.run("const other=makeUser('Second');data.users.push(other);switchUser(other.id)");
+    a.run("IronSixPoseSpike.handleVoice('185 pounds 8 reps set done')");
+    assert.deepEqual(a.json('activeUser().today'),{});
+    assert.equal(a.w.document.getElementById('poseSheet').classList.contains('show'),false);
+  }finally{a.close()}
 });

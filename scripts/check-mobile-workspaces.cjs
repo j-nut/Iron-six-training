@@ -93,6 +93,29 @@ async function screenshot(page,name,log=false){
     assert(loads.every(w=>[0,5,10,15,20,25,30,40,50].includes(w)),'A missing dumbbell size was prescribed');
     await page.locator('.sc-set-focus .sc-set-choice').first().click();await page.locator('.sc-set-focus .set-row:visible .done').click();
     assert.equal(await page.evaluate(i=>activeUser().today[i+'-0'].done,exerciseIndex),false,'Undo must retain its save path');
+    // Full-workout overview is a distinct layout: every row visible, no horizontal
+    // overflow, and no remounting or changing values as users toggle back to focus.
+    const savedOverview=await page.evaluate(()=>({values:[...document.querySelectorAll('#exerciseList input.weight')].map(n=>n.value)}));
+    await page.locator('.awc-overview-proxy').click();
+    await page.waitForTimeout(100);
+    const overview=await page.evaluate(()=>{
+      const list=document.querySelector('#exerciseList'),cards=[...list.querySelectorAll('.exercise')],rows=[...list.querySelectorAll('.set-row')];
+      const bound=list.getBoundingClientRect();
+      return {cards:cards.length,visible:cards.filter(n=>n.getBoundingClientRect().height>0).length,rows:rows.length,visibleRows:rows.filter(n=>n.getBoundingClientRect().height>0).length,
+        overflow:document.documentElement.scrollWidth>innerWidth+1||cards.some(n=>n.scrollWidth>n.clientWidth+1)||rows.some(n=>n.getBoundingClientRect().right>bound.right+1),
+        bodyweightGrid:cards.filter(n=>n.classList.contains('bodyweight-exercise')).every(n=>getComputedStyle(n.querySelector('.set-row')).gridTemplateColumns.split(' ').length===(n.classList.contains('timed-exercise')?3:4)),
+        mode:list.classList.contains('sc-overview-mode'),focus:list.classList.contains('awc-focus'),stale:!!list.querySelector('.sc-set-hidden')};
+    });
+    assert(overview.mode&&!overview.focus&&!overview.stale,'Overview must clear focused-row state');
+    assert.equal(overview.visible,overview.cards,'Every exercise visible in overview');
+    assert.equal(overview.visibleRows,overview.rows,'Every set visible in overview');
+    assert(overview.bodyweightGrid,'Bodyweight and hold columns must match their actual visible fields');
+    assert(!overview.overflow,'Overview overflows at '+width+': '+JSON.stringify(overview));
+    await screenshot(page,'all-exercises-'+width,width===390);
+    await page.locator('#scOverview').click();
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('.sc-set-focus .set-row:visible').count(),1);
+    assert.deepEqual(await page.locator('#exerciseList input.weight').evaluateAll(nodes=>nodes.map(n=>n.value)),savedOverview.values,'Mode toggle must preserve every weight');
     // Reduced keyboard viewport: allow scrolling, keep the focused input reachable.
     await page.setViewportSize({width,height:460});await page.locator('.sc-set-focus .set-row:visible .weight').focus();
     await page.waitForTimeout(40);

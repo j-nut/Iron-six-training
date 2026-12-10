@@ -21,7 +21,7 @@
   }
   function records(user){
     const out=[];const by={};
-    for(const r of rows(user)){const b=by[r.exercise]||(by[r.exercise]=[]);b.push(r)}
+    for(const r of rows(user).filter(r=>r.ts>0&&r.ts<=Date.now()&&r.reps>0)){const b=by[r.exercise]||(by[r.exercise]=[]);b.push(r)}
     for(const [exercise,items] of Object.entries(by)){
       const newest=Math.max(...items.map(x=>n(x.ts))),latest=items.filter(x=>n(x.ts)===newest),prior=items.filter(x=>n(x.ts)<newest);
       const bestWeight=Math.max(...items.map(x=>n(x.weight))),bestE1rm=Math.max(...items.map(x=>n(x.e1rm))),latestWeight=Math.max(...latest.map(x=>n(x.weight))),latestE1rm=Math.max(...latest.map(x=>n(x.e1rm)));

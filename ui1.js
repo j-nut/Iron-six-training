@@ -6,7 +6,7 @@ function renderEquipmentEditor(){const u=activeUser(),el=document.getElementById
 function renderProfileEditor(){
 const u=activeUser(),$=id=>document.getElementById(id),S=window.IronSixProfileSchema,set=(id,v)=>{const e=$(id);if(e)e.value=v};
 $('editProfileHeading').textContent=`Edit ${u.name}`;$('profileName').value=u.name;$('bodyWeight').value=u.weight;$('age').value=u.age||'';$('heightIn').value=u.heightIn||'';$('trainingLevel').value=u.trainingLevel||'unknown';
-if($('dumbbellMax'))$('dumbbellMax').value=u.capacities?.dumbbellMax||30;if($('barbellMax'))$('barbellMax').value=u.capacities?.barbellMax||300;
+if($('dumbbellMax'))$('dumbbellMax').value=u.capacities?.dumbbellMax||30;if($('barbellMax'))$('barbellMax').value=u.capacities?.barbellMax||300;if($('barbellWeight'))$('barbellWeight').value=u.capacities?.barbellWeight||45;
 for(const key of ['dumbbellStep','barbellStep'])if($(key))$(key).value=Number(u.capacities?.[key])===2.5?'2.5':'5';
 window.IronSixDumbbellWeights?.renderProfile(u);
 set('profileGoal',u.goal||'');set('profileDays',u.daysPerWeek||'');set('profileMinutes',u.workoutMinutes||60);set('profileMode',u.trainingMode==='circuit'?'circuit':'traditional');set('profileDifficulty',u.workoutDifficulty||'balanced');

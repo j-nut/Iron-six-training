@@ -7,7 +7,7 @@
 <title>Iron Six — Adaptive Trainer</title>
 <link rel="icon" href="assets/brand/icon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="assets/brand/icon-180.png">
-<link rel="stylesheet" href="style.css?v=9"><link rel="stylesheet" href="premium-ui.css?v=4" data-premium-ui="true"><link rel="stylesheet" href="workout-polish.css?v=1"><link rel="stylesheet" href="studio-ui.css?v=6">
+<link rel="stylesheet" href="style.css?v=10"><link rel="stylesheet" href="premium-ui.css?v=4" data-premium-ui="true"><link rel="stylesheet" href="workout-polish.css?v=1"><link rel="stylesheet" href="studio-ui.css?v=8">
 </head>
 <body class="ix-studio">
 <div class="app" id="app">
@@ -379,6 +379,9 @@
 <div class="helper">The maximum weight of one dumbbell.</div>
 </div>
 <div class="setting">
+<label for="barbellWeight">Empty bar weight (lb)</label>
+<input id="barbellWeight" type="number" inputmode="decimal" min="10" max="100" step="0.5" value="45">
+<div class="helper">Use the weight of your actual bar. Landmine resistance is estimated from half the bar weight.</div>
 <label for="barbellMax">Total barbell capacity (lb)</label>
 <input id="barbellMax" type="number" inputmode="decimal" min="45" max="1500" step="5" value="300">
 <div class="helper">Include the bar and all available plates.</div>
@@ -448,9 +451,9 @@
 </div>
 </div>
 </div>
-<script src="core.js?v=24">
+<script src="core.js?v=25">
 </script>
-<script src="workout-difficulty.js?v=7"></script>
+<script src="workout-difficulty.js?v=9"></script>
 <script src="workout-lower.js">
 </script>
 <script src="workout-shoulders.js">
@@ -465,16 +468,17 @@
 </script>
 <script src="workout-dispatch.js?v=7">
 </script>
-<script src="engine.js?v=23">
+<script src="load-accounting.js?v=3"></script>
+<script src="engine.js?v=25">
 </script>
-<script src="session-planner.js?v=7">
+<script src="session-planner.js?v=8">
 </script>
-<script src="workout-store.js?v=7">
+<script src="workout-store.js?v=8">
 </script>
-<script src="profile-schema.js?v=3">
+<script src="profile-schema.js?v=4">
 </script>
 <script src="dumbbell-weights-ui.js?v=2"></script>
-<script src="ui1.js?v=22">
+<script src="ui1.js?v=23">
 </script>
 <script src="exercise-media-catalog.js?v=1">
 </script>
@@ -486,12 +490,12 @@
 </script>
 <script src="exercise-media.js?v=3">
 </script>
-<script src="ui2.js?v=20">
+<script src="ui2.js?v=22">
 </script>
-<script src="energy-estimate.js?v=1"></script>
-<script src="history-explorer.js?v=3">
+<script src="energy-estimate.js?v=2"></script>
+<script src="history-explorer.js?v=5">
 </script>
-<script src="ui3.js?v=23">
+<script src="ui3.js?v=25">
 </script>
 <script src="exercise-guide.js?v=9">
 </script>
@@ -505,7 +509,7 @@
 </script>
 <script src="local-ai-fallback.js?v=8">
 </script>
-<script src="coach.js?v=17">
+<script src="coach.js?v=18">
 </script>
 <script src="equipment-manager.js?v=2">
 </script>
@@ -515,7 +519,7 @@
 </script>
 <script src="cloud-sync.js?v=19">
 </script>
-<script src="cloud-history-sync.js?v=19">
+<script src="cloud-history-sync.js?v=21">
 </script>
 <script src="backup-restore.js?v=3">
 </script>
@@ -525,17 +529,17 @@
 </script>
 <script src="profile-menu.js?v=3">
 </script>
-<script src="session-cards.js?v=3">
+<script src="session-cards.js?v=4">
 </script>
 <script src="onboarding.js?v=3">
 </script>
 <script src="pose-person-isolation.js?v=6">
 </script>
-<script src="pose-rep-counter.js?v=6">
+<script src="pose-rep-counter.js?v=7">
 </script>
 <script src="pose-view-classifier.js?v=1">
 </script>
-<script src="pose-movement-detectors.js?v=2">
+<script src="pose-movement-detectors.js?v=3">
 </script>
 <script src="pose-form-coach.js?v=6">
 </script>
@@ -543,7 +547,7 @@
 </script>
 <script src="workout-voice.js?v=1">
 </script>
-<script src="pose-spike.js?v=8">
+<script src="pose-spike.js?v=10">
 </script>
 <script src="cardio-companion.js?v=1">
 </script>

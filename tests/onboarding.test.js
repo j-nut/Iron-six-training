@@ -160,7 +160,7 @@ test('required steps block, and neither the default kit nor the 30 lb dumbbell d
     assert.equal(u.workoutMinutes,30);assert.equal(u.trainingMode,'circuit');assert.equal(u.workoutDifficulty,'heavy');
     assert.equal(u.equipment.dumbbells,true);assert.equal(u.equipment.landmine,false);
     assert.equal(u.equipment.pullup,false,'an unticked item is off rather than defaulted on');
-    assert.deepEqual(u.capacities,{dumbbellMax:45,barbellMax:225,dumbbellStep:2.5,barbellStep:5});
+    assert.deepEqual(u.capacities,{dumbbellMax:45,barbellMax:225,barbellWeight:45,dumbbellStep:2.5,barbellStep:5});
     assert.equal(a.json('IronSixProfileSchema.isComplete(activeUser())'),true);
     assert.equal(u.onboarding.completedAt,null,'not complete until the review is finished');
     assert.deepEqual(a.errors,[]);

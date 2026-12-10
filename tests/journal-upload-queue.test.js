@@ -50,17 +50,17 @@ test('typing a multi-digit weight journals one event per committed value; local 
   const weight=a.w.document.querySelector('.weight');
   type(a.w,weight,'102.5');
   assert.equal(setEvents(j).length,1,'five keystrokes must not create five journal events');
-  assert.equal(a.run("activeUser().today['0-0'].weight"),'102.5');
+  assert.equal(a.run("activeUser().today['0-0'].weight"),'147.5');
   const stored=Object.keys(a.w.localStorage).filter(k=>k.startsWith('ironSixEntry:')).map(k=>JSON.parse(a.w.localStorage.getItem(k))).filter(e=>e.kind==='set');
-  assert.equal(stored.length,1);assert.equal(stored[0].weight_text,'102.5','latest keystroke is on disk immediately');
+  assert.equal(stored.length,1);assert.equal(stored[0].weight_text,'147.5','latest keystroke is on disk immediately');
   assert.equal(await j.flush(),true);
   assert.equal(sent.filter(e=>e.kind==='set').length,1);
-  assert.equal(sent.find(e=>e.kind==='set').weight_text,'102.5');
+  assert.equal(sent.find(e=>e.kind==='set').weight_text,'147.5');
   // Anything already sent stays immutable: a later edit is a new append-only revision.
   type(a.w,weight,'105');
   assert.equal(setEvents(j).length,2);
   assert.equal(setEvents(j).filter(e=>e.sequence).length,1);
-  assert.equal(setEvents(j).find(e=>e.sequence).weight_text,'102.5');
+  assert.equal(setEvents(j).find(e=>e.sequence).weight_text,'147.5');
   // Marking done is a distinct state change and is never folded into a typing revision.
   a.w.document.querySelector('.reps').value='8';a.w.document.querySelector('.reps').dispatchEvent(new a.w.Event('input'));
   a.w.document.querySelector('.done').click();

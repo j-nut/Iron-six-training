@@ -220,3 +220,13 @@ test('reset clears the count without rebuilding the counter',()=>{
   assert.equal(counter.state().reps,0);
   assert.equal(counter.state().phase,'waiting');
 });
+
+test('switching working sides cannot complete a partial rep from the previous side',()=>{
+  const counter=pose.createCounter(squat);let t=0;
+  const run=(angles,side)=>{for(const theta of angles){counter.push({landmarks:poseFrame(squat,theta),t,aspect:1,side});t+=FRAME_MS}};
+  run([...Array(6).fill(175),...ramp(175,85,30),...Array(6).fill(85)],0);
+  run([...ramp(85,175,30),...Array(6).fill(175)],1);
+  assert.equal(counter.state().reps,0);
+  run(repAngles(175,85,30),1);
+  assert.equal(counter.state().reps,1);
+});

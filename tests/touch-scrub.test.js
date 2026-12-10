@@ -69,7 +69,7 @@ for(const ending of ['outside release','capture lost','touch fallback','blur','p
       assert(!input.classList.contains('awc-scrubbing'));
       assert.notEqual(d.activeElement,input);
       assert.equal(events,1);
-      assert.equal(Number(a.run("activeUser().today['0-0'].weight")),baseline+5);
+      assert.equal(Number(a.run("activeUser().today['0-0'].weight")),baseline+5+45);
       pointer(w,overlay,'pointerup',260);
       assert.equal(events,1,'late pointer release cannot save twice');
       assert.deepEqual(a.errors,[]);
@@ -134,7 +134,7 @@ test('long press touches a non-editable element and never focuses the keyboard i
     assert.notEqual(d.activeElement,input,'releasing a scrub must not summon the IME');
     assert.equal(d.querySelector('.awc-scrub-value'),null);
     assert.equal(events,1,'one standard input event commits the change');
-    assert.equal(Number(a.run("activeUser().today['0-0'].weight")),baseline+5);
+    assert.equal(Number(a.run("activeUser().today['0-0'].weight")),baseline+5+45);
     assert.strictEqual(input.isConnected,true);
     assert.deepEqual(a.errors,[]);
   }finally{a.close()}

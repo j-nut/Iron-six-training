@@ -3,6 +3,7 @@
   if (window.__ironSixLoadProgressionV2Loaded) return;
   window.__ironSixLoadProgressionV2Loaded = true;
 
+  const loadText=(ex,load,u)=>typeof prescribedLoadText==='function'?prescribedLoadText(ex,load,u):load+' lb';
   const originalBaseline = typeof baselineLoadObject === 'function' ? baselineLoadObject : null;
   const originalSuggested = typeof suggestedLoadObject === 'function' ? suggestedLoadObject : null;
   const originalRound = typeof roundLoad === 'function' ? roundLoad : null;
@@ -49,7 +50,7 @@
   // one rep left earns more load, and a hard but in-range set is repeated, not cut.
   function recommendationFromSet(user, exercise, set, between = false) {
     const weight = loadValue(set?.weight), reps = numeric(set?.reps);
-    if (!weight || !reps || reps < 1) return null;
+    if (!weight || !reps || reps < 1 || window.IronSixLoadAccounting?.timed(exercise,set)) return null;
     const [lo, hi] = rangeFor(exercise), midpoint = clampValue(midpointFor(exercise), lo, hi);
     const rirText = String(set?.rir ?? '').trim();
     const rir = rirText === '' ? null : numeric(rirText);
@@ -60,7 +61,7 @@
       const weights = typeof availableDumbbellWeights === 'function' ? availableDumbbellWeights(exercise, user) : null;
       if (weights) load = originalRound(load, exercise, user, direction === 'up' ? 'nearest' : 'down');
       const repsOut = clampValue(Math.round(target), lo, maxReps);
-      return {load, reps: repsOut, label, direction, text: `${label}: try about ${load} lb × ${repsOut} next set.`};
+      return {load, reps: repsOut, label, direction, text: `${label}: try about ${loadText(exercise,load,user)} × ${repsOut} next set.`};
     };
     // On light free weights one step can be a huge jump (10 → 15 lb lateral raises is +50%).
     // Jumps over 15% first build reps a little past the range, then move up.
@@ -70,7 +71,7 @@
         if (reps < hi + extraReps) {
           const exactWeights = typeof availableDumbbellWeights === 'function' && availableDumbbellWeights(exercise, user);
           const hint = !exactWeights && stepFor(exercise, user) > 2.5 ? ' (or set a 2.5 lb jump in your profile if your weights allow it)' : '';
-          return finish(weight, reps + 1, `${load} lb is too big a jump from ${weight} lb — build reps first${hint}`, 'up', hi + extraReps);
+          return finish(weight, reps + 1, `${loadText(exercise,load,user)} is too big a jump from ${loadText(exercise,weight,user)} — build reps first${hint}`, 'up', hi + extraReps);
         }
         return finish(load, lo, 'Move up — expect fewer reps at the heavier weight at first', 'up');
       }
@@ -179,7 +180,7 @@
     if (base?.confidence === 'Benchmark-based' || !freeWeight(exercise)) return null;
     if (typeof historySetsFor !== 'function' || typeof e1rmFromSet !== 'function') return null;
     const name = String(exercise.name || '').trim().toLowerCase(), equipment = exerciseLoadEquipment(exercise);
-    const related = historySetsFor(user, d => d.base === exercise.base && String(d.name || '').trim().toLowerCase() !== name && exerciseLoadEquipment(d) === equipment);
+    const related = historySetsFor(user, d => d.base === exercise.base && String(d.name || '').trim().toLowerCase() !== name && exerciseLoadEquipment(d) === equipment && (!window.IronSixLoadAccounting || (window.IronSixLoadAccounting.implementsPerRep(d)===window.IronSixLoadAccounting.implementsPerRep(exercise) && window.IronSixLoadAccounting.unilateral(d)===window.IronSixLoadAccounting.unilateral(exercise))));
     const bestBySession = new Map();
     for (const set of related) {
       const e1 = e1rmFromSet(set);
@@ -195,7 +196,7 @@
     const target = Number(base?.target) || midpointFor(exercise);
     const load = rounded(e1 / (1 + (target + targetRirFor(user, exercise)) / 30), exercise, user);
     if (!load) return null;
-    const result = {...base, load, target, text: `${load} lb × about ${target}`, confidence: 'Estimated from a related lift', detail: `Estimated conservatively from your ${recent[0].source}; your first sets here will replace this estimate.`};
+    const result = {...base, load, target, text: `${loadText(exercise,load,user)} × about ${target}`, confidence: 'Estimated from a related lift', detail: `Estimated conservatively from your ${recent[0].source}; your first sets here will replace this estimate.`};
     return typeof applyTrainerMemory === 'function' ? applyTrainerMemory(user, exercise, result) : result;
   }
 
@@ -231,9 +232,9 @@
     const e1 = ref.weight * (1 + Math.min(ref.reps, 12) / 30);
     const target = Number(base?.target) || midpointFor(exercise);
     let load = rounded(e1 * ratio * 0.95 / (1 + (target + targetRirFor(user, exercise)) / 30), exercise, user);
-    if (load && equipment === 'barbell') load = Math.max(load, Math.min(45, ref.weight));
+    if (load && equipment === 'barbell' && !window.IronSixLoadAccounting) load = Math.max(load, Math.min(45, ref.weight));
     if (!load) return null;
-    const result = {...base, load, target, text: `${load} lb × about ${target}`, confidence: 'From your strength check', detail: `Based on the ${STRENGTH_REF_LABELS[key]} you entered during setup (${ref.weight} lb${ref.equipment === 'dumbbell' ? ' per hand' : ''} × ${ref.reps}); your first sets here replace this estimate.`};
+    const result = {...base, load, target, text: `${loadText(exercise,load,user)} × about ${target}`, confidence: 'From your strength check', detail: `Based on the ${STRENGTH_REF_LABELS[key]} you entered during setup (${ref.weight} lb${ref.equipment === 'dumbbell' ? ' per hand' : ''} × ${ref.reps}); your first sets here replace this estimate.`};
     return typeof applyTrainerMemory === 'function' ? applyTrainerMemory(user, exercise, result) : result;
   }
 
@@ -285,7 +286,7 @@
         ...base,
         load,
         target,
-        text: `${load} lb × about ${target}`,
+        text: `${loadText(exercise,load,user)} × about ${target}`,
         confidence: 'Recent performance',
         detail: `Latest ${exercise.name} performance was carried forward: ${rec.label.toLowerCase()}.`
       };
@@ -296,14 +297,14 @@
     suggestedLoadObject = function (user, exercise, exerciseIndex) {
       if (typeof currentSessionCompleted === 'function' && currentSessionCompleted(user, exerciseIndex).length) {
         const rec = nextSetRecommendation(user, exercise, exerciseIndex);
-        if (rec) return {load: rec.load, target: rec.reps, text: `${rec.load} lb × about ${rec.reps}`, confidence: 'Updated from today', detail: rec.text};
+        if (rec) return {load: rec.load, target: rec.reps, text: `${loadText(exercise,rec.load,user)} × about ${rec.reps}`, confidence: 'Updated from today', detail: rec.text};
       }
       const result = originalSuggested(user, exercise, exerciseIndex);
       // Session adaptation marks deload and pain-affected exercises with a lighter load factor.
       const factor = Number(exercise?._loadFactor);
       if (result?.load && factor > 0 && factor < 1) {
         const load = rounded(result.load * factor, exercise, user);
-        if (load && load < result.load) return {...result, load, text: `${load} lb × about ${result.target}`, detail: exercise._adaptReason || result.detail};
+        if (load && load < result.load) return {...result, load, text: `${loadText(exercise,load,user)} × about ${result.target}`, detail: exercise._adaptReason || result.detail};
       }
       return result;
     };
