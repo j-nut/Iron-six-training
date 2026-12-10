@@ -374,6 +374,7 @@ Anything else you want to know about ${guide.name}? Ask about load, warm-up sets
     u.coachOverrides.byIndex=u.coachOverrides.byIndex||{};
     const {_alternatives,...chosen}=option;
     const replacement={...chosen,sets:target.sets,priority:target.priority,_programSlot:target._programSlot,
+      _unilateral:unilateralByName(chosen),_repPrescription:u.trainingMode==='circuit'?(chosen._repPrescription||chosen.prescription):undefined,
       prescription:u.trainingMode==='circuit'?target.prescription:String(chosen.prescription||'').replace(/^\d+\s*×/,target.sets+' ×')};
     u.coachOverrides.byIndex[index]={...replacement,_targetName:target.name};
     window.IronSixCircuit?.pause('Exercise swapped');calibrationRequest++;

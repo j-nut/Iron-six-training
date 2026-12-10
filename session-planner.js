@@ -8,7 +8,7 @@ function circuitSuitable(ex){
   return !/barbell|landmine|pendlay|good morning|meadows|ab wheel|ab roller|superset|^(?:conventional |sumo )?deadlift$/i.test(ex.name);
 }
 const UNILATERAL_PATTERN=/each (?:leg|arm|side)|each$|one-arm|single-leg|split squat|lunge/i;
-function unilateralByName(ex){return UNILATERAL_PATTERN.test(String(ex.prescription||'')+' '+String(ex.name||''))}
+function unilateralByName(ex){return window.IronSixLoadAccounting?.unilateral({...ex,_unilateral:undefined})??UNILATERAL_PATTERN.test(String(ex.prescription||'')+' '+String(ex.name||''))}
 // Circuit prescriptions are rewritten ("40s controlled work · 3 rounds"), so the flag is stored at planning time.
 function isUnilateral(ex){return typeof ex._unilateral==='boolean'?ex._unilateral:unilateralByName(ex)}
 function circuitExercise(u,ex,used=new Set()){
@@ -226,7 +226,7 @@ function budgetSessionWorkout(u,workout){
     grew=true;
     while(grew){grew=false;for(const e of selected){if(e.sets>=e._max||(programCategory(e)&&catSets(programCategory(e))>=10))continue;e.sets++;if(sessionSeconds(u,selected)>budget)e.sets--;else grew=true}}
   }
-  const result=selected.map(({_position,_max,_rank,...e})=>({...e,prescription:circuit?circuitPace(u).work+'s controlled work · '+e.sets+' rounds':String(e.prescription).replace(/^\d+\s*×/,e.sets+' ×')}));
+  const result=selected.map(({_position,_max,_rank,...e})=>({...e,...(circuit?{_repPrescription:e._repPrescription||e.prescription}:{}),prescription:circuit?circuitPace(u).work+'s controlled work · '+e.sets+' rounds':String(e.prescription).replace(/^\d+\s*×/,e.sets+' ×')}));
   const ramps=rampSpec(u,result);
   return result.map((e,i)=>ramps[i]?{...e,_ramp:ramps[i],_rampText:rampText(ramps[i])}:e);
 }
@@ -253,9 +253,9 @@ function circuitClock(steps,stored){
   state.remaining=Math.max(0,Math.min(Number(state.remaining)||0,(steps[state.index]?.seconds||0)*1000));
   return {
     get state(){return {...state}},
-    start(now){if(state.index>=steps.length)return;state.running=true;state.deadline=now+state.remaining},
+    start(now){if(state.running||state.index>=steps.length)return;state.running=true;state.deadline=now+state.remaining},
     pause(now){if(state.running)state.remaining=Math.max(0,state.deadline-now);state.running=false;state.deadline=0},
-    advance(now){state.index++;state.remaining=(steps[state.index]?.seconds||0)*1000;state.running=state.running&&state.index<steps.length;state.deadline=state.running?now+state.remaining:0},
+    advance(now){state.index=Math.min(steps.length,state.index+1);state.remaining=(steps[state.index]?.seconds||0)*1000;state.running=state.running&&state.index<steps.length;state.deadline=state.running?now+state.remaining:0},
     tick(now){if(!state.running)return false;state.remaining=Math.max(0,state.deadline-now);if(state.remaining===0){this.advance(now);return true}return false}
   };
 }

@@ -77,6 +77,7 @@
   const originalRuleFor = counter.ruleFor.bind(counter);
   function ruleFor(exercise) {
     const x = canonical(exercise), pattern = clean(x.pattern);
+    if(/isometric|\bhold\b|\bplank\b|\+|superset/i.test(x.name||'')||(typeof window!=='undefined'&&window.IronSixLoadAccounting?.timed(exercise)))return null;
     const family = FAMILIES.find(f=>f.patterns.includes(pattern)) || FAMILIES.find(f=>{try{return f.match(x)}catch(_){return false}});
     if(!family) return originalRuleFor(exercise);
     let rule={...family,sourcePattern:pattern||null,exerciseId:x.id||null,exerciseName:x.name||null};

@@ -83,7 +83,7 @@ test('mid-session difficulty preserves completed and partial rows, names, indice
     assert.equal(a.w.IronSixJournal.all().filter(x=>x.kind==='set').length,setEvents,'changing level must not invent set records');
     assert.equal(a.w.IronSixJournal.all().filter(x=>x.kind==='archive').length,0);
     const replay=a.w.IronSixJournal.replay(a.run('activeUser().id')).find(x=>x.id===before.id);
-    assert.equal(replay.today['0-0'].weight,'75');
+    assert.equal(replay.today['0-0'].weight,'120');
     assert.equal(replay.plan[0].name,before.plan[0].name);
     assert.match(d.getElementById('difficultyStatus').textContent,/Entered sets are kept/);
     assert.deepEqual(a.errors,[]);

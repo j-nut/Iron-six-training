@@ -61,7 +61,7 @@
 
     if(feedback==='pain') return {tone:'pain',text:'Pain noted · stop or swap this movement rather than pushing the next set.'};
     if(rec?.label){
-      const target=rec.load&&rec.reps?`${rec.load} lb × about ${rec.reps}`:null;
+      const target=rec.load&&rec.reps?`${window.IronSixLoadAccounting?.loadText(exercise,rec.load,user)||rec.load+' lb'} × about ${rec.reps}`:null;
       let lead=rec.label.replace(/\s*[—-]\s*/g,' · ');
       if(feedback==='right'&&(!rec.direction||rec.direction==='hold')) lead='On target';
       else if(feedback==='easy'&&rec.direction==='up') lead='You had more available';

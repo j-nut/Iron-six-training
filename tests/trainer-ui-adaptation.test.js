@@ -141,12 +141,12 @@ test('backoff recommendations reach untouched rows and survive reload without re
     a.run("activeUser().today={'0-0':{weight:'100',reps:'5',rir:'2',done:true},'0-1':{weight:'90',reps:'10',rir:'4',feedback:'right',done:true},'0-3':{weight:'85',reps:'9',rir:'',done:false}};saveData();renderExercises()");
     const check=()=>{
       const rows=a.w.document.querySelectorAll('.set-row');
-      assert.equal(rows[2].querySelector('.weight').value,'90');
+      assert.equal(rows[2].querySelector('.weight').value,'45');
       assert.equal(rows[2].querySelector('.reps').value,'12');
-      assert.equal(rows[3].querySelector('.weight').value,'85');
+      assert.equal(rows[3].querySelector('.weight').value,'40');
       assert.equal(rows[3].querySelector('.reps').value,'9');
-      assert.match(a.w.document.querySelector('.suggestion strong').textContent,/90 lb × about 12/);
-      assert.match(a.w.document.querySelector('.set-coach-cue').textContent,/90 lb × about 12/,'Trainer and next backoff row must agree');
+      assert.match(a.w.document.querySelector('.suggestion strong').textContent,/45 lb plates \(22.5 lb\/side\) × about 12/);
+      assert.match(a.w.document.querySelector('.set-coach-cue').textContent,/45 lb plates \(22.5 lb\/side\) × about 12/,'Trainer and next backoff row must agree');
     };
     check();const saved=a.storage();a.close();a=app(saved);setup();check();
     assert.deepEqual(a.errors,[]);
@@ -174,7 +174,7 @@ test('invalid set inputs remain saved drafts and cannot count as completed work'
  }finally{a.close()}
 });
 test('Done can be undone without losing the entered set or its feedback',()=>{
- const a=app();try{const row=a.w.document.querySelector('.set-row');row.querySelector('.done').click();a.run("activeUser().today['0-0'].feedback='right'");const weight=row.querySelector('.weight').value;row.querySelector('.done').click();assert.equal(a.run("activeUser().today['0-0'].done"),false);assert.equal(a.run("activeUser().today['0-0'].weight"),weight);assert.equal(a.run("activeUser().today['0-0'].feedback"),'right');}finally{a.close()}
+ const a=app();try{const row=a.w.document.querySelector('.set-row');row.querySelector('.done').click();a.run("activeUser().today['0-0'].feedback='right'");const weight=row.querySelector('.weight').value;row.querySelector('.done').click();assert.equal(a.run("activeUser().today['0-0'].done"),false);assert.equal(a.run("activeUser().today['0-0'].weight"),String(Number(weight)+45));assert.equal(a.run("activeUser().today['0-0'].feedback"),'right');}finally{a.close()}
 });
 
 test('timed bodyweight rows label seconds and preserve completed hold duration after refresh',()=>{

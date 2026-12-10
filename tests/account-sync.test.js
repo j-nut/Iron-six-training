@@ -231,7 +231,7 @@ test('background sync preserves workout cards, input values, and keyboard focus 
   await a.w.IronSixCloud.syncNow();
   assert.strictEqual(d.querySelector('.weight'),weight,'focused input must survive background sync');
   assert.equal(d.querySelector('.weight').value,'47.5');
-  assert.equal(a.run("activeUser().today['0-0'].weight"),'47.5');
+  assert.equal(a.run("activeUser().today['0-0'].weight"),'92.5');
   weight.blur();
   await a.w.IronSixCloud.syncNow();
   await a.w.IronSixCloud.syncNow();

@@ -175,6 +175,7 @@
       const c = patch.capacities || {};
       const cap = {};
       if (has_(c, 'dumbbellMax')) { if (!inRange(c.dumbbellMax, 5, 250)) return fail('Dumbbell maximum must be 5–250'); cap.dumbbellMax = Number(c.dumbbellMax); }
+      if (has_(c, 'barbellWeight')) { if (!inRange(c.barbellWeight, 10, 100)) return fail('Empty bar weight must be 10–100 lb'); cap.barbellWeight = Number(c.barbellWeight); }
       if (has_(c, 'barbellMax')) { if (!inRange(c.barbellMax, 45, 1500)) return fail('Barbell maximum must be 45–1500'); cap.barbellMax = Number(c.barbellMax); }
       if (has_(c, 'dumbbellStep')) cap.dumbbellStep = Number(c.dumbbellStep) === 2.5 ? 2.5 : 5;
       if (has_(c, 'barbellStep')) cap.barbellStep = Number(c.barbellStep) === 2.5 ? 2.5 : 5;

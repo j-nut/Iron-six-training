@@ -171,7 +171,7 @@
   async function flush(options={}){
     if(flushing)return flushing;
     const scope=owner();if(scope==='guest'||!transport||navigator.onLine===false){status();return false}
-    if(options.retryFailed===true)failed.clear();
+    if(options.retryFailed===true)for(const event of pending(scope))failed.delete(event.event_id);
     flushing=(async()=>{
       const tried=new Set();let clean=true;
       try{
@@ -192,7 +192,7 @@
             ingest({...event,...saved});failed.delete(event.event_id);cloudError='';status();
           }
         }
-        return clean&&failed.size===0;
+        return clean&&!pending(scope).some(e=>failed.has(e.event_id));
       }catch(error){cloudError=error.message||'Cloud save failed';status();return false}
     })();
     const run=flushing;
@@ -205,14 +205,14 @@
     if(document.getElementById('history')?.classList.contains('active')){
       const u=typeof activeUser==='function'?activeUser():null;
       const stamp=u?owner()+':'+u.id+':'+all().filter(e=>e.profile_client_id===u.id)
-        .map(e=>e.event_id+':'+(e.sequence||0)+':'+Number(!!e.completed)).join('|'):null;
+        .map(e=>e.event_id+':'+(e.sequence||0)+':'+Number(!!e.completed)+':'+e.client_at+':'+e.weight_text+':'+e.reps_text+':'+e.rir_text).join('|'):null;
       if(stamp!==lastHistoryStatusStamp){lastHistoryStatusStamp=stamp;renderTable()}
     }else lastHistoryStatusStamp=null;
-    const items=pending(),unsaved=items.some(e=>!e._durable),scope=owner(),refused=items.filter(e=>failed.has(e.event_id)).length;
-    const message=unsaved?'NOT SAVED — keep this page open':localError||(refused?`${refused} edit${refused===1?'':'s'} saved on this device but refused by the database (${[...failed.values()][0]}) · tap Retry saves`:null)||
+    const items=pending(),unsaved=items.some(e=>!e._durable),scope=owner(),refusedItems=items.filter(e=>failed.has(e.event_id)),refused=refusedItems.length,refusal=refused?failed.get(refusedItems[0].event_id):'';
+    const message=unsaved?'NOT SAVED — keep this page open':localError||(refused?`${refused} edit${refused===1?'':'s'} saved on this device but refused by the database (${refusal}) · tap Retry saves`:null)||
       (scope==='guest'?'Saved on this device only — sign in to back up':items.length?`${items.length} edits saved locally · ${cloudError?'cloud retry needed':navigator.onLine===false?'offline':'sending to database…'}`:'All workout edits saved to database');
     const element=document.getElementById('workoutSaveStatus');if(element){element.textContent=message;element.dataset.state=unsaved||localError||refused?'error':items.length||scope==='guest'?'pending':'saved'}
-    const error=cloudError||localError||(refused?[...failed.values()][0]:'');
+    const error=cloudError||localError||(refused?refusal:'');
     window.dispatchEvent(new CustomEvent('iron-six-save-status',{detail:{message,pending:items.length,failed:refused,error}}));
     return {message,pending:items.length,failed:refused,error};
   }

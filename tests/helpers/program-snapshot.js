@@ -24,7 +24,8 @@ const SCENARIO=(equipment,minutes,mode,legacy)=>`
   for(let i=0;i<12;i++){
     __setClock(t+36e5);
     const key=u.program.currentWorkoutKey,plan=finalWorkout(u);
-    out.push({key,forecast:routineForecast(u,6),seconds:sessionSeconds(u,plan),plan});
+    // Ignore the new preservation-only metadata when comparing legacy plan behavior.
+    out.push({key,forecast:routineForecast(u,6),seconds:sessionSeconds(u,plan),plan:plan.map(({_repPrescription,...e})=>e)});
     const details=plan.map((e,ei)=>({name:e.name,base:e.base,seedKey:e.seedKey,prescription:e.prescription,sets:Array.from({length:e.sets},(_,si)=>({done:si<e.sets-(i%3===2&&ei===plan.length-1?1:0),reps:repTarget(e),weight:'',rir:2}))}));
     t+=2*864e5;
     const done=details.reduce((n,d)=>n+d.sets.filter(s=>s.done).length,0),session={ts:t,sessionId:'s'+i,workoutKey:key,details,sets:done,plannedSets:details.reduce((n,d)=>n+d.sets.length,0)};

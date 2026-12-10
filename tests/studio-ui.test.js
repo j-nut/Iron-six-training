@@ -66,7 +66,7 @@ test('the running workout receives the new hierarchy without changing input iden
     assert.equal(card.querySelectorAll('.ix-set-summary').length,1);
     input.value='37.5';
     input.dispatchEvent(new a.w.Event('input',{bubbles:true}));
-    assert.equal(a.run("activeUser().today['0-0'].weight"),'37.5');
+    assert.equal(a.run("activeUser().today['0-0'].weight"),'82.5');
     assert.deepEqual(a.errors,[]);
   }finally{a.close()}
 });

@@ -12,7 +12,7 @@
   const BODYWEIGHT_NAME = /(?:^|\b)(?:push[- ]?up|pull[- ]?up|chin[- ]?up|bodyweight|plank|ab wheel(?: rollout)?|rollout|walkout|inverted row|pike push[- ]?up|dip)(?:\b|$)/i;
   // Only the prescribed work amount defines the unit. A tempo cue such as
   // "8–15 reps • 3 sec down" does not turn repetitions into a timed hold.
-  const isTimed = exercise => /^(?:\d+\s*[×x]\s*)?\d+(?:\s*[–-]\s*\d+)?\s*s(?:ec(?:ond)?s?)?\b/i.test(String(exercise?.prescription||'').trim());
+  const isTimed = exercise => window.IronSixLoadAccounting?.timed(exercise) ?? /^(?:\d+\s*[×x]\s*)?\d+(?:\s*[–-]\s*\d+)?\s*s(?:ec(?:ond)?s?)?\b/i.test(String(exercise?.prescription||'').trim());
 
   function isBodyweightExercise(exercise) {
     const name = String(exercise?.name || '');
@@ -25,9 +25,10 @@
   function bodyweightRecommendation(exercise, completedSet = null, user = null) {
     const timed = isTimed(exercise);
     const unit = timed ? 'sec' : 'reps';
-    const range = typeof repRange === 'function' ? repRange(exercise) : [8, 12];
+    const hold = timed && String(exercise._repPrescription||exercise.prescription||'').match(/(?:[×x]\s*)?(\d+)(?:\s*[–-]\s*(\d+))?\s*s(?:ec(?:ond)?s?)?\b/i);
+    const range = hold ? [Number(hold[1]),Number(hold[2]||hold[1])] : typeof repRange === 'function' ? repRange({...exercise,prescription:exercise._repPrescription||exercise.prescription}) : [8, 12];
     const lo = Number(range?.[0]) || 8, hi = Number(range?.[1]) || 12;
-    const midpoint = typeof repTarget === 'function' ? repTarget(exercise) : Math.round((lo + hi) / 2);
+    const midpoint = Math.round((lo + hi) / 2);
     if (!completedSet) {
       return {
         load: null,
@@ -116,7 +117,7 @@
       const labels = card.querySelector('.field-labels');
       const weightLabel = labels?.children?.[1];
       if (weightLabel) weightLabel.textContent = 'Load';
-      if (labels?.children?.[2]) labels.children[2].textContent = timed ? 'Seconds' : 'Reps';
+      if (labels?.children?.[2]) labels.children[2].textContent = timed ? 'Seconds' : window.IronSixLoadAccounting?.unilateral(exercise) ? 'Reps/side' : 'Reps';
       card.querySelectorAll('.set-row').forEach((row, setIndex) => {
         const reps = row.querySelector('.reps');
         if (reps) {
@@ -125,11 +126,13 @@
         }
         const input = row.querySelector('input.weight');
         if (!input) return;
-        input.value = 'bodyweight';
-        input.setAttribute('value', 'bodyweight');
+        // Preserve an explicitly recorded load rather than silently replacing historical data.
+        const saved=user?.today?.[`${exerciseIndex}-${setIndex}`];
+        input.value = saved?.weight && !/^(?:bw|bodyweight)$/i.test(saved.weight) ? saved.weight : 'bodyweight';
+        input.setAttribute('value', input.value);
         const marker = row.querySelector('.bodyweight-load') || document.createElement('div');
         marker.className = 'field bodyweight-load';
-        marker.textContent = 'Bodyweight';
+        marker.textContent = /^(?:bw|bodyweight)$/i.test(input.value) ? 'Bodyweight' : input.value + ' lb';
         marker.setAttribute('aria-label', `${exercise.name} set ${setIndex + 1} load: bodyweight`);
         input.style.display = 'none';
         if (!marker.parentElement) input.insertAdjacentElement('afterend', marker);
