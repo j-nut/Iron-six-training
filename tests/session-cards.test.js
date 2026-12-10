@@ -145,9 +145,15 @@ test('the overview shows every exercise and restores the normal controls',()=>{
     const total=a.json('finalWorkout(activeUser()).length');
     a.w.document.getElementById('scOverview').click();
     assert.equal(a.visible().length,total,'every exercise must be visible in the overview');
+    const list=a.w.document.getElementById('exerciseList');
+    assert(list.classList.contains('sc-overview-mode'));
+    assert.equal(list.querySelectorAll('.sc-set-hidden').length,0);
+    assert.strictEqual(list.previousElementSibling.id,'sessionCardFoot');
     assert.equal(a.w.document.getElementById('finishBtn').closest('.cta').classList.contains('sc-hidden'),false,'the normal Finish button returns with the list');
     a.w.document.getElementById('scOverview').click();
     assert.equal(a.visible().length,1,'and focus mode comes back');
+    assert(!list.classList.contains('sc-overview-mode'));
+    assert.strictEqual(list.nextElementSibling.id,'sessionCardFoot');
   }finally{a.close()}
 });
 

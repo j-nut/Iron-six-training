@@ -749,3 +749,44 @@ body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidde
   body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidden) .suggestion{margin-top:5px!important;padding:3px 0!important}
   body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidden) .suggestion strong{font-size:18px!important;line-height:1.1!important}
 }
+
+/* All-exercises is a scrollable, compact list, not the single working-set
+   surface. Explicitly style it so toggling mode doesn't resurrect the legacy
+   squeezed header or duplicate the camera/coach/swap actions. */
+body.ix-studio .app #exerciseList.sc-overview-mode{display:grid;gap:12px;min-width:0}
+body.ix-studio .app #exerciseList.sc-overview-mode .exercise{
+  display:block!important;min-width:0;width:100%;margin:0!important;
+  background:var(--surface)!important;border:1px solid var(--line)!important;
+  border-top:2px solid var(--accent)!important;border-radius:4px 14px 4px 14px!important;overflow:hidden
+}
+body.ix-studio .app #exerciseList.sc-overview-mode .exercise-head{
+  display:block!important;padding:14px 14px 10px!important;margin:0!important;min-width:0
+}
+body.ix-studio .app #exerciseList.sc-overview-mode .exercise-title{width:100%;min-width:0}
+body.ix-studio .app #exerciseList.sc-overview-mode .exercise-name-link{
+  display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;
+  font-size:20px!important;line-height:1.15!important;color:var(--text)
+}
+body.ix-studio .app #exerciseList.sc-overview-mode .ix-movement-index{margin-bottom:5px}
+body.ix-studio .app #exerciseList.sc-overview-mode :is(.exercise-help-btn,.exercise-swap-btn,.pose-bar,.tag,.awc-why-btn,.awc-details-btn,.substitution){display:none!important}
+body.ix-studio .app #exerciseList.sc-overview-mode .suggestion{
+  display:block!important;width:100%;min-width:0;margin:8px 0 0!important;padding:7px 9px!important;
+  overflow-wrap:anywhere;font-size:12px!important
+}
+body.ix-studio .app #exerciseList.sc-overview-mode .suggestion strong{font-size:15px!important;line-height:1.3!important}
+body.ix-studio .app #exerciseList.sc-overview-mode .suggestion>div{display:none!important}
+body.ix-studio .app #exerciseList.sc-overview-mode .awc-actions{display:flex!important;flex-wrap:wrap;gap:6px}
+body.ix-studio .app #exerciseList.sc-overview-mode .awc-actions .awc-action:not([hidden]){min-height:40px}
+body.ix-studio .app #exerciseList.sc-overview-mode .sets{width:100%;min-width:0;padding:10px 12px 12px!important}
+body.ix-studio .app #exerciseList.sc-overview-mode :is(.field-labels,.set-row){
+  display:grid!important;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 58px 42px!important;
+  gap:5px!important;width:100%;min-width:0;margin:0 0 6px!important
+}
+body.ix-studio .app #exerciseList.sc-overview-mode .set-row .field{min-width:0;width:100%;min-height:44px;padding:8px 5px;font-size:15px}
+body.ix-studio .app #exerciseList.sc-overview-mode .set-row .done{width:100%;min-width:0;height:44px}
+body.ix-studio .app #exerciseList.sc-overview-mode .set-feedback-actions{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;min-width:0}
+body.ix-studio .app #exerciseList.sc-overview-mode .set-feedback-btn{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px 3px;font-size:10px}
+body.ix-studio .app #sessionCardFoot.sc-overview-toolbar{
+  position:sticky;top:var(--app-safe-top,0px);z-index:8;background:var(--bg);padding:5px 0;margin:0 0 8px
+}
+body.ix-studio .app #exerciseList.sc-overview-mode .ix-set-summary{margin-bottom:8px;padding-bottom:8px}
