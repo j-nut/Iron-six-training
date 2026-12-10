@@ -536,9 +536,6 @@ body.ix-studio .app #sessionCardNav .sc-step strong .ix-step-count>span{
 /* SessionCards toggles .sc-hidden on the exercise navigator until Begin and
    while in circuit/review modes. The Studio display:grid!important rule must
    never override that state or float over bottom tabs/system gestures. */
-body.ix-studio .app #sessionCardNav.sc-hidden{
-  display:none!important;
-}
 body.ix-studio .app #sessionStart.sc-hidden{display:none!important}
 
 /* Primary tasks stay together. Expandable references can grow without clipping,
@@ -726,9 +723,6 @@ body.ix-studio .toast{font-family:'IX Text',system-ui,sans-serif;font-size:12px;
   body.ix-studio .app #today.session-prestart #sessionStart p{margin:8px 0!important}
 }
 /* Presentation must always yield to the existing session and inset contracts. */
-body.ix-studio .app #sessionCardNav.sc-hidden{
-  display:none!important;
-}
 body.ix-studio .app #sessionStart.sc-hidden{display:none!important}
 body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidden) .set-row.sc-set-hidden{display:none!important}
 .iron-six-native body.ix-studio .app{
@@ -790,3 +784,8 @@ body.ix-studio .app #sessionCardFoot.sc-overview-toolbar{
   position:sticky;top:var(--app-safe-top,0px);z-index:8;background:var(--bg);padding:5px 0;margin:0 0 8px
 }
 body.ix-studio .app #exerciseList.sc-overview-mode .ix-set-summary{margin-bottom:8px;padding-bottom:8px}
+
+/* Keep hidden guided navigation authoritative after all layout rules. */
+body.ix-studio .app #sessionCardNav.sc-hidden{
+  display:none!important;
+}
