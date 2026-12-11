@@ -32,7 +32,7 @@
   loadRuntimeScript('music.js?v=2','music','__ironSixMusicLoaded');
   loadRuntimeScript('session-resume.js?v=2','session-resume','__ironSixSessionResumeLoaded');
   loadRuntimeScript('accent-theme.js?v=2','accent-theme','__ironSixAccentThemeLoaded');
-  loadRuntimeScript('active-workout-clean.js?v=4','active-workout-clean','__ironSixActiveWorkoutCleanLoaded');
+  loadRuntimeScript('active-workout-clean.js?v=5','active-workout-clean','__ironSixActiveWorkoutCleanLoaded');
   loadRuntimeScript('set-coach-feedback.js?v=4','set-coach-feedback','__ironSixSetCoachFeedbackLoaded');
   loadRuntimeScript('iron-marks-engine.js?v=3','iron-marks-engine','IronSixMarksEngine');
   loadRuntimeScript('iron-marks.js?v=4','iron-marks','__ironSixMarksLoaded');

@@ -483,6 +483,9 @@ body .app .awc-touch-target{
 @media(hover:hover) and (pointer:fine){
   body .app .awc-touch-target{display:none!important}
 }
+/* Once editing starts, let the native input receive taps, selection handles
+   and long presses. Other fields keep their scrub targets. */
+body .app .awc-adjust-field:focus-within .awc-touch-target{pointer-events:none}
 body .app .exercise .set-row:focus-within .awc-adjust-field{
   border-radius:10px
 }

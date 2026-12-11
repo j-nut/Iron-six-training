@@ -200,3 +200,44 @@ test('editing mode retracts and restores the floating dock, unlike a hold',()=>{
     assert(css.includes('pointer-events:none!important'));
   }finally{a.close()}
 });
+
+test('tap selects the previous number; typing replaces it and keeps the focused element mounted',()=>{
+  const a=app();
+  try{
+    const w=a.w,d=w.document,{input,overlay}=field(d,'weight');
+    pointer(w,overlay,'pointerdown',210);pointer(w,overlay,'pointerup',210);
+    assert.equal(d.activeElement,input);
+    assert.equal(input.selectionStart,0);
+    assert.equal(input.selectionEnd,input.value.length);
+    input.setRangeText('12.5',input.selectionStart,input.selectionEnd,'end');
+    input.dispatchEvent(new w.Event('input',{bubbles:true}));
+    assert.equal(input.value,'12.5');
+    assert.equal(d.activeElement,input);
+    assert.equal(Number(a.run("activeUser().today['0-0'].weight")),57.5);
+    assert.equal(input.selectionStart,4);
+  }finally{a.close()}
+});
+
+test('asynchronous recommendation refresh leaves an untouched focused field alone',()=>{
+  const a=app();
+  try{
+    const d=a.w.document,{input}=field(d,'reps');
+    input.focus();input.value='123';input.setSelectionRange(1,1);
+    a.run('refreshRemainingWorkout(activeUser(),finalWorkout(activeUser()))');
+    assert.equal(input.value,'123');
+    assert.equal(input.selectionStart,1);
+    assert.equal(d.activeElement,input);
+  }finally{a.close()}
+});
+
+test('removing a focused input during render restores the bottom navigation',()=>{
+  const a=app();
+  try{
+    const d=a.w.document,{input}=field(d,'reps');
+    input.focus();
+    assert(d.body.classList.contains('ix-editing-set'));
+    a.run('renderExercises();IronSixActiveWorkoutClean.apply()');
+    assert(!input.isConnected);
+    assert(!d.body.classList.contains('ix-editing-set'));
+  }finally{a.close()}
+});
