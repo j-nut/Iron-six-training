@@ -305,6 +305,10 @@
           // This is the only touch path that focuses an editable element.
           // The native keyboard must never open during touch-down or hold.
           input.focus();
+          // The overlay did not convey a native caret position. Select the
+          // existing number so the next keystroke replaces it, then expose the
+          // actual input for ordinary caret placement and selection.
+          input.select();
         }
       };
       overlay.addEventListener('pointerup',event=>end(event));
@@ -337,6 +341,7 @@
       injectStyles();
       const list = document.getElementById('exerciseList');
       if (!list) return;
+      syncEditingState();
       const cards = [...list.querySelectorAll('[data-exercise-index]')];
       cards.forEach(card=>{ addActions(card); foldFormGuide(card); enableScrub(card); });
       const shown = cards.filter(visible);
@@ -367,13 +372,13 @@
   // from the reduced Android keyboard viewport. Scrubbing never focuses the
   // field, so the dock stays in place for the hold gesture.
   const isSetInput=el=>el?.matches?.('.set-row input.weight, .set-row input.reps');
-  document.addEventListener('focusin',event=>{
-    if(isSetInput(event.target))document.body.classList.add('ix-editing-set');
-  });
+  function syncEditingState(){
+    const el=document.activeElement;
+    document.body.classList.toggle('ix-editing-set',!!(isSetInput(el)&&el.isConnected&&!el.closest('.sc-hidden,.sc-set-hidden')));
+  }
+  document.addEventListener('focusin',syncEditingState);
   document.addEventListener('focusout',event=>{
-    if(isSetInput(event.target))setTimeout(()=>{
-      if(!isSetInput(document.activeElement))document.body.classList.remove('ix-editing-set');
-    },0);
+    if(isSetInput(event.target))setTimeout(syncEditingState,0);
   });
 
   document.addEventListener('click', event => {

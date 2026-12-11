@@ -305,12 +305,11 @@ body .app .awc-scrub-tip{
   color:#9daebc;font-size:11px;font-weight:500;
   letter-spacing:0;line-height:1.45;text-align:center
 }
-@media(pointer:coarse){
-  body .app .exercise .set-row input.weight,
-  body .app .exercise .set-row input.reps{
-    touch-action:none;-webkit-user-select:none;user-select:none;
-    -webkit-touch-callout:none
-  }
+/* The transparent scrub target owns gesture suppression. Actual number
+   inputs must allow native selection and caret handles on touch devices. */
+body .app .exercise .set-row input.weight,
+body .app .exercise .set-row input.reps{
+  -webkit-user-select:text;user-select:text;touch-action:auto
 }
 body .app .exercise input.awc-scrubbing{
   border-color:var(--accent)!important;
@@ -481,8 +480,11 @@ body .app .awc-touch-target{
   cursor:ns-resize
 }
 @media(hover:hover) and (pointer:fine){
-  body .app .awc-touch-target{display:none!important}
+  html:not(.iron-six-native) body .app .awc-touch-target{display:none!important}
 }
+/* Once editing starts, let the native input receive taps, selection handles
+   and long presses. Other fields keep their scrub targets. */
+body .app .awc-adjust-field:focus-within .awc-touch-target{pointer-events:none}
 body .app .exercise .set-row:focus-within .awc-adjust-field{
   border-radius:10px
 }

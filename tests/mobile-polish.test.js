@@ -58,7 +58,7 @@ test('focused workout uses a full-width accessible exercise title and a collapse
 
 test('layout stylesheet and Android native bundle carry mobile polish and safe-area support',()=>{
   const html=fs.readFileSync('index.html','utf8');
-  assert(html.includes('workout-polish.css?v=1'));
+  assert(html.includes('workout-polish.css?v=2'));
   const build=fs.readFileSync('scripts/build-android-web.mjs','utf8');
   assert(build.includes("'workout-polish.css'"));
   const css=fs.readFileSync('workout-polish.css','utf8');

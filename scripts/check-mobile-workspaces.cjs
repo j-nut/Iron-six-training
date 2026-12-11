@@ -81,7 +81,26 @@ async function screenshot(page,name,log=false){
     }
     const row=page.locator('.sc-set-focus .set-row:visible');
     const weight=row.locator('.weight'),reps=row.locator('.reps');
-    await weight.fill('30');await reps.fill('8');await row.locator('.rir').selectOption('1');
+    // Real touch targeting, not fill(): exercise the transparent scrub overlay
+    // and ensure it yields to the actual input once editing starts.
+    for(const [input,value] of [[weight,'30'],[reps,'8']]){
+      const overlay=input.locator('..').locator('.awc-touch-target');
+      await overlay.tap({timeout:5000});
+      assert(await input.evaluate(n=>document.activeElement===n&&n.selectionStart===0&&n.selectionEnd===n.value.length),'Tap must select the entire existing number');
+      assert.equal(await overlay.evaluate(n=>getComputedStyle(n).pointerEvents),'none','Focused input must receive subsequent touches');
+      assert.equal(await input.evaluate(n=>getComputedStyle(n).userSelect),'text','Touch selection must not be disabled on the actual input');
+      // The value is replaced using actual keyboard events, not programmatic fill.
+      await page.keyboard.type(value);
+      assert.equal(await input.inputValue(),value);
+      const target=await input.evaluate(n=>{const r=n.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===n;});
+      assert(target,'Touch hit testing must reach the editing input');
+      await page.keyboard.press('End');await page.keyboard.press('Backspace');
+      await page.keyboard.type(value.at(-1));
+      assert.equal(await input.inputValue(),value,'Caret editing must work after the initial touch');
+      await input.blur();
+      assert.equal(await overlay.evaluate(n=>getComputedStyle(n).pointerEvents),'auto');
+    }
+    await row.locator('.rir').selectOption('1');
     await row.locator('.done').click();
     await page.locator('.sc-set-focus [data-set-feedback="hard"]:visible').click();
     assert.equal(await page.evaluate(i=>activeUser().today[i+'-0'].done,exerciseIndex),true);
@@ -112,6 +131,11 @@ async function screenshot(page,name,log=false){
     assert(overview.bodyweightGrid,'Bodyweight and hold columns must match their actual visible fields');
     assert(!overview.overflow,'Overview overflows at '+width+': '+JSON.stringify(overview));
     await screenshot(page,'all-exercises-'+width,width===390);
+    const overviewWeight=page.locator('[data-exercise-index="'+exerciseIndex+'"] .set-row input.weight').first();
+    await overviewWeight.locator('..').locator('.awc-touch-target').tap();
+    assert(await overviewWeight.evaluate(n=>document.activeElement===n&&n.selectionEnd===n.value.length&&n.selectionStart===0),'Overview tap must replace the existing load');
+    await page.keyboard.type(savedOverview.values[await overviewWeight.evaluate(n=>[...document.querySelectorAll('#exerciseList input.weight')].indexOf(n))]);
+    await overviewWeight.blur();
     await page.locator('#scOverview').click();
     await page.waitForTimeout(100);
     assert.equal(await page.locator('.sc-set-focus .set-row:visible').count(),1);
