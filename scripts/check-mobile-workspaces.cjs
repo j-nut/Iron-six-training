@@ -85,9 +85,10 @@ async function screenshot(page,name,log=false){
     // and ensure it yields to the actual input once editing starts.
     for(const [input,value] of [[weight,'30'],[reps,'8']]){
       const overlay=input.locator('..').locator('.awc-touch-target');
-      await overlay.tap();
+      await overlay.tap({timeout:5000});
       assert(await input.evaluate(n=>document.activeElement===n&&n.selectionStart===0&&n.selectionEnd===n.value.length),'Tap must select the entire existing number');
       assert.equal(await overlay.evaluate(n=>getComputedStyle(n).pointerEvents),'none','Focused input must receive subsequent touches');
+      assert.equal(await input.evaluate(n=>getComputedStyle(n).userSelect),'text','Touch selection must not be disabled on the actual input');
       // The value is replaced using actual keyboard events, not programmatic fill.
       await page.keyboard.type(value);
       assert.equal(await input.inputValue(),value);
