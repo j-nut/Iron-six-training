@@ -235,3 +235,37 @@ test('unchanged journal status checks do not re-create the History table',()=>{
     assert.match(d.getElementById('savedWorkoutTable').textContent,/40/);
   }finally{a.close()}
 });
+
+test('refused finish and archive cannot be uploaded or replayed after storage recovers',async()=>{
+  const a=app();
+  try{
+    a.w.ironSixAccountScope='mock-owner';
+    const j=a.w.IronSixJournal,uploaded=[];
+    j.setTransport(async e=>{uploaded.push(e.kind);return {sequence:uploaded.length}});
+    a.run("activeUser().today['0-0']={weight:'95',reps:'8',done:true};IronSixJournal.captureSet(activeUser(),finalWorkout(activeUser()),0,0,activeUser().today['0-0'])");
+    await j.flush();
+    const before=a.run('activeUser().workoutDraft.heads.session'),write=a.w.Storage.prototype.setItem;
+    a.w.Storage.prototype.setItem=()=>{throw Error('quota')};
+    a.run('finishWorkout()');
+    assert.equal(a.run("IronSixJournal.archive(activeUser(),'reset')"),false);
+    assert.equal(a.run('activeUser().workoutDraft.heads.session'),before);
+    a.w.Storage.prototype.setItem=write;
+    await j.flush();a.run('IronSixJournal.restore(activeUser())');
+    assert.deepEqual(uploaded,['start','set']);assert.equal(a.run('activeUser().history.length'),0);
+    assert.equal(a.run("activeUser().today['0-0'].weight"),'95');
+    a.run('finishWorkout()');await j.flush();
+    assert.deepEqual(uploaded,['start','set','finish']);
+  }finally{a.close()}
+});
+
+test('a partial plank session retains its actual set number and seconds through finish and export',()=>{
+  const a=app();
+  try{
+    a.run("finalWorkout=()=>[{name:'Plank',base:'Anterior core',sets:3,prescription:'3 × 30–60 sec',requires:[]}];activeUser().today={'0-1':{weight:'bodyweight',reps:'40',done:true}};finishWorkout();IronSixHistory.render()");
+    const set=a.run('activeUser().history[0].details[0].sets[0]');
+    assert.equal(set.setIndex,1);assert.equal(set.seconds,40);assert.equal(set.reps,'');
+    const row=a.w.document.querySelector('.history-session table tbody tr');
+    assert.equal(row.cells[0].textContent,'2');assert.equal(row.cells[4].textContent,'40');
+    assert.match(a.run('IronSixHistory.csv(activeUser().history)'),/"Plank","2","bodyweight","","","40"/);
+  }finally{a.close()}
+});

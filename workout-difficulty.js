@@ -110,6 +110,7 @@
   }
   function adjustSuggestion(u,ex,base,{fromToday=false}={}){
     const level=LEVELS.includes(ex?._difficulty)?ex._difficulty:effectiveFor(u);
+    if(base?.stop)return base;
     if(level==='heavy'&&Number(base?.load)>0&&typeof roundLoad==='function'){
       const load=roundLoad(Number(base.load),ex,u,'down')||Number(base.load);
       return load<Number(base.load)?{...base,load,text:`${typeof prescribedLoadText==='function'?prescribedLoadText(ex,load,u):load+' lb'} × about ${base.target||base.reps}`,detail:'Kept within your configured equipment limit. '+String(base.detail||'')}:base;

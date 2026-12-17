@@ -116,6 +116,10 @@
     const text=clean(transcript);
     const command={text,weight:null,reps:null,rir:null,complete:false,next:false,previous:false,relock:false,stopVoice:false,bodyweight:false};
     if(!text)return command;
+    // Never turn a correction or a negative instruction into a write.
+    if(/\b(?:dont|do not|not|nope|never|didnt|couldnt|cant|cannot|cancel|undo|wrong|instead|actually)\b/.test(text)){
+      return {...command,ignored:true};
+    }
 
     command.stopVoice=/\b(?:stop|disable|turn off) (?:voice|listening|microphone|mic)\b/.test(text);
     command.relock=/\b(?:re ?lock|lock on|track me again)\b/.test(text);
@@ -130,6 +134,11 @@
     if(weight===null)weight=anchoredLoad(text,['weight','load','using','used'],false);
     if(weight===null)weight=anchoredLoad(text,['at'],true);
     command.weight=clampLoad(weight);
+    const side=/\b(?:(?:on )?each|per|a) side\b/.test(text);
+    const total=/\b(?:total|including (?:the )?bar|with (?:the )?bar)\b/.test(text);
+    const plates=/\bplates?\b/.test(text);
+    if(side && total)return {...command,weight:null,ignored:true};
+    if(side || total || plates)command.loadUnit=side?'side':plates?'plates':'total';
 
     let reps=numberBeforeUnit(text,['rep','reps','repetition','repetitions']);
     if(reps===null)reps=numberAfter(text,['reps','rep']);

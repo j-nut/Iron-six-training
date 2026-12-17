@@ -131,6 +131,12 @@ const fallbackLink=mixedHost.querySelector('.exercise-media-missing a');
 assert.equal(new URL(fallbackLink.href).searchParams.get('search_query'),'Unknown Equipment Move exercise form tutorial');
 assert(mixedHost.textContent.includes('Opens YouTube search results'),'a search must not claim to be a reviewed video');
 vm.runInContext(fs.readFileSync('media-experience-v2.js','utf8'),ctx);
+for(const name of ['Barbell Back Squat','Push-Up','Dumbbell Romanian Deadlift']){
+  const guide=window.IronSixVisualDebug.renderPanel({name});
+  assert.equal(guide.querySelector('.ix-phases').textContent,'SetupLowerBottom');
+  assert.equal(guide.querySelectorAll('img').length,1);
+  assert(guide.querySelector('button.ix-descent').getAttribute('aria-label').includes(name));
+}
 const motionCard=window.IronSixVisualDebug.renderPanel({name:'Plank'});window.document.body.append(motionCard);
 motionCard.querySelector('img').dispatchEvent(new window.Event('error'));
 assert(motionCard.querySelector('.exercise-media-missing a').href.includes('search_query=Plank'));

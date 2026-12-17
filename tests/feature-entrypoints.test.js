@@ -3,14 +3,14 @@ const fs = require('node:fs');
 for(const page of ['index.html','live.html']){const html=fs.readFileSync(page,'utf8');assert(html.includes('dumbbell-weights-ui.js?v=2'));assert(html.indexOf('dumbbell-weights-ui.js')<html.indexOf('ui1.js'));assert(html.includes('id="dumbbellInventoryEditor"'));}
 
 const required = [
-  'exercise-guide.js?v=9','exercise-visuals.js?v=9','equipment-catalog.js?v=1','equipment-exercise-library.js?v=1','equipment-coverage.js?v=1','local-ai-fallback.js?v=8','coach.js?v=18','equipment-manager.js?v=2','social-auth.js?v=3','cloud-sync.js?v=19','cloud-history-sync.js?v=22','backup-restore.js?v=3','profile-delete.js?v=3','ui-shell.js?v=4','profile-menu.js?v=3','session-cards.js?v=4','onboarding.js?v=3','cardio-companion.js?v=1','app-update.js?v=2'
+  'exercise-guide.js?v=9','exercise-visuals.js?v=9','equipment-catalog.js?v=1','equipment-exercise-library.js?v=1','equipment-coverage.js?v=1','local-ai-fallback.js?v=9','coach.js?v=19','equipment-manager.js?v=3','social-auth.js?v=3','cloud-sync.js?v=20','cloud-history-sync.js?v=23','backup-restore.js?v=4','profile-delete.js?v=3','ui-shell.js?v=5','profile-menu.js?v=3','session-cards.js?v=5','onboarding.js?v=4','cardio-companion.js?v=1','app-update.js?v=2'
 ];
 for (const page of ['index.html','live.html']) {
   const html=fs.readFileSync(page,'utf8');
-  assert(html.includes('core.js?v=25'));assert(html.includes('assets/brand/logo-horizontal.png'),`${page} must carry the brand lockup`);assert(html.includes('assets/brand/icon-32.png'),`${page} must declare a favicon`);assert(html.includes('engine.js?v=25'));assert(html.includes('ui1.js?v=23'));assert(html.includes('ui3.js?v=25'));assert(html.includes('ui2.js?v=23'));
+  assert(html.includes('core.js?v=25'));assert(html.includes('assets/brand/logo-horizontal.png'),`${page} must carry the brand lockup`);assert(html.includes('assets/brand/icon-32.png'),`${page} must declare a favicon`);assert(html.includes('engine.js?v=26'));assert(html.includes('ui1.js?v=24'));assert(html.includes('ui3.js?v=26'));assert(html.includes('ui2.js?v=24'));
   assert(html.indexOf('history-explorer.js')>html.indexOf('ui2.js') && html.indexOf('history-explorer.js')<html.indexOf('ui3.js'));
   assert(html.indexOf('exercise-media-catalog.js?v=1')<html.indexOf('exercise-media.js?'));
-  assert(html.indexOf('exercise-media.js?')<html.indexOf('ui2.js?v=23'));
+  assert(html.indexOf('exercise-media.js?')<html.indexOf('ui2.js?v=24'));
   let previous=html.indexOf('ui3.js');assert.notEqual(previous,-1);
   for(const script of required){const position=html.indexOf(script);assert(position>previous,`${page} must load ${script} in order`);previous=position}
 }
@@ -41,5 +41,5 @@ assert(manager.includes('refreshEquipmentExercises'),'the picker must trigger ex
 assert(manager.includes('Finish or reset the current workout before changing equipment'),'the picker must keep the mid-workout guard');
 assert(fs.readFileSync('coach.js','utf8').includes('equipmentCoverage'),'the coach must receive measured equipment coverage');
 
-for(const page of ['index.html','live.html']){const html=fs.readFileSync(page,'utf8');assert(html.indexOf('workout-difficulty.js?v=9')>html.indexOf('core.js?v=25'));assert(html.indexOf('workout-difficulty.js?v=9')<html.indexOf('engine.js?v=25'));assert(html.includes('session-planner.js?v=8'));assert(html.includes('workout-dispatch.js?v=7'));assert(html.includes('circuit-player.js?v=5'));}
+for(const page of ['index.html','live.html']){const html=fs.readFileSync(page,'utf8');assert(html.indexOf('workout-difficulty.js?v=10')>html.indexOf('core.js?v=25'));assert(html.indexOf('workout-difficulty.js?v=10')<html.indexOf('engine.js?v=26'));assert(html.includes('session-planner.js?v=9'));assert(html.includes('workout-dispatch.js?v=8'));assert(html.includes('circuit-player.js?v=5'));}
 assert(cloudHistory.indexOf('workout-difficulty-ui.js')>cloudHistory.indexOf('bodyweight-load-fix.js'),'difficulty load adjustment installs after runtime load wrappers');

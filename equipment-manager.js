@@ -42,13 +42,17 @@
       .eqmgr-score-detail{min-width:0}
       .eqmgr-score-count{font-size:12px;color:var(--muted);margin-bottom:3px}
       .eqmgr-score-line{font-size:12.5px;line-height:1.4}
+      .equipment-manager-modal{overscroll-behavior:contain;scroll-padding-top:96px}
+      .eqmgr-heading{display:flex;gap:12px;align-items:center;justify-content:space-between;position:sticky;top:-1px;z-index:3;background:var(--surface);padding:6px 0 10px;border-bottom:1px solid var(--line);margin-bottom:10px}
+      #equipmentManagerModal .eqmgr-heading h3{margin:0}
+      #equipmentManagerModal #eqmgrClose{flex:none;min-height:44px;width:auto;padding:8px 14px;font-size:14px}
       .eqmgr-search{margin-bottom:14px}
       .eqmgr-search input{width:100%;background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px}
       .eqmgr-add-custom-btn{margin-top:8px;width:100%;min-height:42px}
       .eqmgr-section{margin-bottom:16px}
       .eqmgr-section-title{font-size:12px;font-weight:850;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
       .eqmgr-chips{display:flex;flex-wrap:wrap;gap:8px}
-      .eqmgr-chip{display:inline-flex;align-items:center;gap:6px;background:rgba(46,229,128,.08);border:1px solid rgba(46,229,128,.3);border-radius:999px;padding:8px 6px 8px 12px;font-size:12.5px;min-height:40px}
+      .eqmgr-chip{display:inline-flex;align-items:center;gap:6px;background:rgba(var(--accent-rgb,198,245,75),.08);border:1px solid rgba(var(--accent-rgb,198,245,75),.3);border-radius:999px;padding:8px 6px 8px 12px;font-size:12.5px;min-height:40px}
       .eqmgr-chip>span{display:flex;flex-direction:column;line-height:1.3}
       .eqmgr-chip small{color:var(--muted);font-size:10px;font-weight:700}
       .eqmgr-chip-x{border:0;background:none;color:var(--muted);font-size:17px;line-height:1;cursor:pointer;padding:4px;min-width:32px;min-height:32px}
@@ -56,7 +60,7 @@
       .eqmgr-item{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:13px;padding:10px 12px;min-height:40px;cursor:pointer;max-width:100%}
       .eqmgr-item>span{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;font-size:13px;font-weight:750}
       .eqmgr-item small{color:var(--muted);font-size:10.5px;font-weight:700}
-      .eqmgr-item.active{border-color:var(--accent);background:rgba(46,229,128,.12)}
+      .eqmgr-item.active{border-color:var(--accent);background:rgba(var(--accent-rgb,198,245,75),.12)}
       .eqmgr-fills{color:var(--muted);font-size:11px;margin-top:2px}
       .eqmgr-suggestion{background:rgba(143,184,255,.08);border-color:rgba(143,184,255,.3)}
       .eqmgr-gap{border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px;background:var(--surface)}
@@ -105,32 +109,48 @@
     modal.className = 'modal-backdrop'; modal.id = 'equipmentManagerModal';
     modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-labelledby', 'equipmentManagerTitle');
     modal.innerHTML = `<div class="modal equipment-manager-modal">
-      <h3 id="equipmentManagerTitle">Manage equipment</h3>
+      <div class="eqmgr-heading"><h3 id="equipmentManagerTitle">Manage equipment</h3><button class="btn secondary" id="eqmgrClose" type="button" aria-label="Close equipment manager">Done</button></div>
       <p>Search or tap catalogue items to build your gym. Changes apply immediately.</p>
       <div class="eqmgr-coverage" id="eqmgrCoverage"></div>
       <div class="eqmgr-search">
-        <input id="eqmgrSearchInput" type="text" maxlength="48" placeholder="Search equipment (e.g. TRX, cable, kettlebell)…" aria-label="Search equipment">
+        <input id="eqmgrSearchInput" type="text" maxlength="48" placeholder="Search equipment…" aria-label="Search equipment">
         <div id="eqmgrAddCustom"></div>
       </div>
       <div class="eqmgr-section"><div class="eqmgr-section-title">Your equipment</div><div class="eqmgr-chips" id="eqmgrOwned"></div></div>
       <div id="eqmgrCatalog"></div>
       <div id="eqmgrGaps"></div>
       <div class="eqmgr-status" id="eqmgrStatus"></div>
-      <div class="cta"><button class="btn secondary" id="eqmgrClose" type="button">Close</button></div>
+
     </div>`;
     document.body.appendChild(modal);
     modal.querySelector('#eqmgrClose').addEventListener('click', () => closeEquipmentManager());
     modal.addEventListener('click', e => { if (e.target === modal) closeEquipmentManager() });
+    modal.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { closeEquipmentManager(); return; }
+      if (event.key !== 'Tab') return;
+      const controls = [...modal.querySelectorAll('input, button')].filter(el => !el.disabled && !el.closest('[hidden]'));
+      const edge = event.shiftKey ? controls[0] : controls.at(-1);
+      if (document.activeElement === edge) {
+        event.preventDefault();
+        (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+      }
+    });
     modal.querySelector('#eqmgrSearchInput').addEventListener('input', () => renderEquipmentManager(false));
   }
 
+  let equipmentOpener;
   function openEquipmentManager() {
+    equipmentOpener = document.activeElement;
     installEquipmentManager();
     renderEquipmentManager(true);
     document.getElementById('equipmentManagerModal')?.classList.add('show');
-    setTimeout(() => document.getElementById('eqmgrSearchInput')?.focus(), 50);
+    document.querySelector('.equipment-manager-modal').scrollTop = 0;
+    document.getElementById('eqmgrClose')?.focus({preventScroll:true});
   }
-  function closeEquipmentManager() { document.getElementById('equipmentManagerModal')?.classList.remove('show') }
+  function closeEquipmentManager() {
+    document.getElementById('equipmentManagerModal')?.classList.remove('show');
+    equipmentOpener?.focus?.({preventScroll:true});
+  }
   function managerOpen() { return !!document.getElementById('equipmentManagerModal')?.classList.contains('show') }
 
   function filterCatalog(catalog, query) {

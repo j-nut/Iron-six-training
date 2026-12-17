@@ -171,3 +171,16 @@ test('a camera open on one profile cannot log a set into a different profile',as
     assert.equal(a.w.document.getElementById('poseSheet').classList.contains('show'),false);
   }finally{a.close()}
 });
+
+test('voice distinguishes a total from plates per side and refuses negated saves',async()=>{
+  for(const [phrase,expected] of [['135 pounds total 8 reps set done','135'],['45 pounds per side 8 reps set done','135'],["8 reps don't finish set",null],['8 reps I could not finish set',null]]){
+    const a=app();
+    try{
+      const {index}=await openAssistant(a);
+      a.run(`IronSixPoseSpike.handleVoice(${JSON.stringify(phrase)})`);
+      const result=a.json(`activeUser().today['${index}-0']||null`);
+      if(expected){assert.equal(result.weight,expected);assert.equal(result.done,true)}
+      else assert.equal(result,null);
+    }finally{a.run('IronSixPoseSpike.close()');a.close()}
+  }
+});

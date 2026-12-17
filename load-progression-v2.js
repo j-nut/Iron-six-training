@@ -22,8 +22,8 @@
   // Goal-aware (core.js goalTargetRir): general fitness works about one rep further from failure.
   const targetRirFor = (user, exercise) => {
     const level = exercise?._difficulty || window.IronSixDifficulty?.effectiveFor?.(user) || user?.workoutDifficulty;
-    if (level === 'light') return 4;
-    return typeof goalTargetRir === 'function' ? goalTargetRir(user) : user?.trainingLevel === 'advanced' ? 1.5 : 2;
+    const standard = typeof goalTargetRir === 'function' ? goalTargetRir(user) : user?.trainingLevel === 'advanced' ? 1.5 : 2;
+    return (level === 'light' ? 4 : standard) + Math.max(0, Number(exercise?._extraRir) || 0);
   };
   const feedbackSupport = feedback => feedback === 'easy' ? 1 : feedback === 'hard' ? -0.5 : 0;
 
@@ -49,8 +49,12 @@
   // sessions, normal end-of-session fatigue is expected: reaching the top of the range with
   // one rep left earns more load, and a hard but in-range set is repeated, not cut.
   function recommendationFromSet(user, exercise, set, between = false) {
+    if (set?.feedback === 'pain') {
+      const text = 'Pain noted. Stop this movement and reassess before continuing.';
+      return {stop:true, load:null, reps:null, target:null, label:text, text, detail:text, direction:'stop'};
+    }
     const weight = loadValue(set?.weight), reps = numeric(set?.reps);
-    if (!weight || !reps || reps < 1 || window.IronSixLoadAccounting?.timed(exercise,set)) return null;
+    if (!weight || !Number.isInteger(reps) || reps < 1 || window.IronSixLoadAccounting?.timed(exercise,set)) return null;
     const [lo, hi] = rangeFor(exercise), midpoint = clampValue(midpointFor(exercise), lo, hi);
     const rirText = String(set?.rir ?? '').trim();
     const rir = rirText === '' ? null : numeric(rirText);
@@ -64,7 +68,7 @@
       return {load, reps: repsOut, label, direction, text: `${label}: try about ${loadText(exercise,load,user)} × ${repsOut} next set.`};
     };
     // On light free weights one step can be a huge jump (10 → 15 lb lateral raises is +50%).
-    // Jumps over 15% first build reps a little past the range, then move up.
+    // A few extra reps do not establish capacity for a large equipment jump.
     const extraReps = Math.max(2, Math.round((hi - lo) / 2));
     const up = (load, target, label) => {
       if (freeWeight(exercise) && load > weight * 1.15) {
@@ -73,19 +77,19 @@
           const hint = !exactWeights && stepFor(exercise, user) > 2.5 ? ' (or set a 2.5 lb jump in your profile if your weights allow it)' : '';
           return finish(weight, reps + 1, `${loadText(exercise,load,user)} is too big a jump from ${loadText(exercise,weight,user)} — build reps first${hint}`, 'up', hi + extraReps);
         }
-        return finish(load, lo, 'Move up — expect fewer reps at the heavier weight at first', 'up');
+        return finish(weight, hi + extraReps, 'The next weight is too large a jump. Keep this weight or choose a smaller increment', 'hold', hi + extraReps);
       }
       return finish(load, target, label, 'up');
     };
 
-    if (feedback === 'pain') {
-      return finish(weight, clampValue(reps, lo, hi), 'Pain/discomfort noted — do not increase the load', 'hold');
-    }
-
     if (reps < lo || (rir === 0 && !between)) {
       const lower = discreteStep(weight, exercise, user, -1);
       if (lower && lower < weight) return finish(lower, midpoint, 'That set was too hard — reduce the load', 'down');
-      return finish(weight, lo, 'That set was too hard — reduce reps and reassess', 'down');
+      // No smaller implement. The rep range is not a safe minimum here.
+      const fewer = Math.max(1, Math.min(lo,reps - Math.max(1,Math.ceil(targetRir - (rir ?? targetRir)))));
+      const label = 'At your lightest weight. Rest and switch to an easier variation if needed';
+      if (reps === 1) return {stop:true, load:null, reps:null, label, direction:'stop', text:label};
+      return {...finish(weight, lo, label, 'down'), reps:fewer, text:label+'. If comfortable, try up to '+fewer+' reps.'};
     }
     if (between && rir === 0) return finish(weight, Math.min(reps, hi), 'Hard but in range — repeat this load before adding weight', 'hold');
 
@@ -162,8 +166,8 @@
     for (const set of sets) {
       const weight = loadValue(set?.weight), reps = numeric(set?.reps);
       if (!weight || !reps) continue;
-      const rir = numeric(String(set?.rir ?? '').trim() === '' ? null : set.rir) ?? 0;
-      const score = weight * (1 + (reps + rir) / 30);
+      const score = e1rmFromSet(set);
+      if (!score) continue;
       if (score > bestScore) { best = set; bestScore = score; }
     }
     return best || sets[sets.length - 1];
@@ -241,7 +245,7 @@
   nextSetRecommendation = function (user, exercise, exerciseIndex) {
     const sets = typeof currentSessionCompleted === 'function' ? currentSessionCompleted(user, exerciseIndex) : [];
     if (!sets.length) return null;
-    return recommendationFromSet(user, exercise, sets[sets.length - 1]);
+    return recommendationFromSet(user, exercise, sets.find(s=>s.feedback==='pain') || sets.at(-1));
   };
 
   if (originalBaseline) {
@@ -256,9 +260,34 @@
       // if an earlier, stronger set would otherwise win the session estimate.
       const evidence = newest.find(set => set.feedback === 'pain') || newest.find(set => set.feedback === 'hard') || representativeSet(newest);
       let rec = recommendationFromSet(user, exercise, evidence, true);
+      if (rec?.stop) {
+        // Historical pain is a reassessment prompt. Never prefill a repeat.
+        return {...rec, confidence:'Reassess first', target:null, text:'Review this movement', detail:rec.label};
+      }
+      // A change of goal can turn a heavy triple into a ten-rep target.
+      // Convert to the new rep range before applying the progression step.
+      const [lo] = rangeFor(exercise);
+      if (rec && evidence?._prescription && Number(evidence.reps)<lo &&
+          rangeFor({prescription:evidence._prescription})[0] < lo) {
+        const max = e1rmFromSet(evidence);
+        if(max) {
+          const converted = originalRound(max/(1+(rec.reps+targetRirFor(user,exercise))/30),exercise,user,'down');
+          if(converted && converted < rec.load) rec={...rec,load:converted,label:'Recalibrated for the new rep range'};
+        }
+      }
       // After two or more weeks away, strength drops: start about 5% lighter per two weeks off,
       // never more than 20%, and don't add load on the first session back.
-      const daysOff = (Date.now() - newestDate) / 864e5;
+      const now = Date.now();
+      const lastTraining = (user.history || []).reduce((last, session) => {
+        const ts=Number(session.ts);
+        if (!(ts>last && ts<=now)) return last;
+        const work=session.sets>0 || session.details?.some(ex=>ex.sets?.some(s=>s.done===true || (s.done==null && (s.reps>0||s.seconds>0))));
+        return work ? ts : last;
+      },newestDate);
+      const daysOff = (now - lastTraining) / 864e5;
+      if (rec && rec.direction==='up' && daysOff<14 && newestDate>=Date.UTC(2024,0,1) && now-newestDate>=14*864e5) {
+        rec={...rec,load:Math.min(rec.load,loadValue(evidence.weight)),reps:Math.min(rec.reps,Number(evidence.reps)),direction:'hold',label:'Check your effort again after time away from this variation'};
+      }
       // History dated before 2024 (imported without real timestamps) is never treated as a layoff.
       if (rec && daysOff >= 14 && newestDate >= Date.UTC(2024, 0, 1)) {
         const weight = loadValue(representativeSet(newest)?.weight) || rec.load;
@@ -281,12 +310,13 @@
       // load reduction that was on target. Otherwise an old heavy set silently wins.
       const load = rec.load;
       const target = rec.reps || base.target;
-      if (load === currentLoad && target === base.target) return base;
+      if (load === currentLoad && target === base.target && rec.direction==='up' && load>loadValue(evidence.weight)) return base;
       return {
         ...base,
         load,
         target,
         text: `${loadText(exercise,load,user)} × about ${target}`,
+        holdLoad: load <= loadValue(evidence.weight),
         confidence: 'Recent performance',
         detail: `Latest ${exercise.name} performance was carried forward: ${rec.label.toLowerCase()}.`
       };
@@ -297,6 +327,7 @@
     suggestedLoadObject = function (user, exercise, exerciseIndex) {
       if (typeof currentSessionCompleted === 'function' && currentSessionCompleted(user, exerciseIndex).length) {
         const rec = nextSetRecommendation(user, exercise, exerciseIndex);
+        if (rec?.stop) return {...rec, target:null, confidence:'Reassess', detail:rec.text};
         if (rec) return {load: rec.load, target: rec.reps, text: `${loadText(exercise,rec.load,user)} × about ${rec.reps}`, confidence: 'Updated from today', detail: rec.text};
       }
       const result = originalSuggested(user, exercise, exerciseIndex);
@@ -322,5 +353,5 @@
     });
   }
 
-  window.IronSixLoadProgressionV2 = {recommendationFromSet, strengthRefBaseline};
+  window.IronSixLoadProgressionV2 = {recommendationFromSet, strengthRefBaseline, targetRirFor};
 })();

@@ -10,9 +10,11 @@
   const copy=value=>JSON.parse(JSON.stringify(value));
   const uuid=()=>crypto.randomUUID();
   function storageKey(event){return PREFIX+event.user_id+':'+event.event_id}
-  function persist(event){
+  function persist(event,requireImmediateSave=false){
     let stored=false;
     try{localStorage.setItem(storageKey(event),JSON.stringify(event));stored=true}catch(_){localError='Device storage is full or unavailable. Keep this page open and export your log.'}
+    // A rejected session transition must never reach a later IndexedDB replay or upload.
+    if(requireImmediateSave&&!stored)return false;
     if(db)try{const tx=db.transaction('entries','readwrite');tx.objectStore('entries').put(copy(event));tx.oncomplete=()=>{event._durable=true;status()};tx.onerror=()=>{localError='The local backup could not be written.';status()}}catch(_){localError='The local backup could not be written.'}
     event._durable=stored||event._durable;
     return stored;
@@ -43,7 +45,9 @@
     if(merged){status();schedule();return merged}
     const order=pending().reduce((n,e)=>Math.max(n,(e._order||0)+1),Date.now());
     const event={event_id:uuid(),user_id:owner(),profile_client_id:u.id,session_id:draft.id,kind,row_key:rowKey,base_event_id:draft.heads?.[rowKey]||null,payload:copy(payload),client_at:new Date().toISOString(),completed:false,...fields,_order:order};
-    events.set(event.event_id,event);fresh.add(event.event_id);persist(event);
+    const transition=kind==='archive'||kind==='finish'&&!fields.event_id||kind==='plan'&&rowKey==='session'&&payload.changedIndex==null;
+    if(!persist(event,transition)&&transition){status();return event}
+    events.set(event.event_id,event);fresh.add(event.event_id);
     draft.heads=draft.heads||{};draft.heads[rowKey]=event.event_id;
     status();schedule();return event;
   }
@@ -56,7 +60,8 @@
     ensure(u,plan);
     const exercise=u.workoutDraft.plan[exerciseIndex],rowKey=`${exerciseIndex}-${setIndex}`;
     if(!exercise)throw new Error('This exercise is no longer in the saved workout.');
-    return append(u,'set',rowKey,{...set,exerciseIndex,setIndex,exerciseName:exercise.name},{exercise_name:exercise.name,set_index:setIndex,weight_text:String(set.weight??'').slice(0,32),reps_text:String(set.reps??'').slice(0,32),rir_text:String(set.rir??'').slice(0,32),completed:!!set.done});
+    const valueUnit=window.IronSixLoadAccounting?.timed(exercise,set)?'seconds':'reps';
+    return append(u,'set',rowKey,{...set,exerciseIndex,setIndex,exerciseName:exercise.name,valueUnit},{exercise_name:exercise.name,set_index:setIndex,weight_text:String(set.weight??'').slice(0,32),reps_text:String(set.reps??'').slice(0,32),rir_text:String(set.rir??'').slice(0,32),completed:!!set.done});
   }
   function archive(u,reason){
     window.IronSixCircuit?.pause(reason);
@@ -80,19 +85,12 @@
   }
   function replacePlan(u,plan,fields={}){
     if(!u.workoutDraft||!Array.isArray(plan)||!plan.length)return false;
-    const draft=u.workoutDraft,previousHead=draft.heads?.session;
+    const draft=u.workoutDraft;
     const selected=fields.difficulty||draft.difficulty||'balanced';
     const difficulty=window.IronSixDifficulty?.normalize(selected)||selected;
     const payload={...snapshot(u,plan),difficulty,sessionDifficulty:normalizedWorkoutDifficultyOverride(Object.hasOwn(fields,'sessionDifficulty')?fields.sessionDifficulty:u.sessionDifficulty)};
     const event=append(u,'plan','session',payload);
-    if(!event._durable){
-      // Reject a plan revision that cannot be recovered; keep every original set intact.
-      events.delete(event.event_id);
-      try{localStorage.removeItem(storageKey(event))}catch(_){}
-      if(db)try{db.transaction('entries','readwrite').objectStore('entries').delete(event.event_id)}catch(_){}
-      if(previousHead)draft.heads.session=previousHead;else delete draft.heads.session;
-      status();return false;
-    }
+    if(!event._durable)return false;
     draft.plan=copy(plan);draft.difficulty=difficulty;
     if(Object.hasOwn(fields,'sessionDifficulty'))u.sessionDifficulty=normalizedWorkoutDifficultyOverride(fields.sessionDifficulty);
     if(Object.hasOwn(fields,'workoutDifficulty'))u.workoutDifficulty=window.IronSixDifficulty?.normalize(fields.workoutDifficulty)||fields.workoutDifficulty;
@@ -109,16 +107,43 @@
     for(const h of u.history||[]){
       h.sessionId=h.sessionId||legacyId(owner()+':'+u.id+':'+h.ts);
       if(known.has(h.sessionId))continue;
-      const migratedPlan=(h.details||[]).map(d=>({...d,sets:d.sets?.length||1})),today={};
+      known.add(h.sessionId);
+      // A restored copy retains its session identity for deduplication, but the
+      // events belong to the new owner and profile, including on other devices.
+      const namespace=JSON.stringify([owner(),u.id,h.sessionId]);
+      const migratedPlan=(h.details||[]).map(d=>({...d,sets:Math.max(1,d.sets?.length||0,...(d.sets||[]).map(s=>Number.isInteger(s.setIndex)&&s.setIndex>=0&&s.setIndex<=50?s.setIndex+1:0))})),today={};
       u.workoutDraft={id:h.sessionId,plan:migratedPlan,key:h.workoutKey,heads:{}};
       (h.details||[]).forEach((d,ei)=>(d.sets||[]).forEach((s,i)=>{
-        today[ei+'-'+i]=copy(s);
-        append(u,'set',ei+'-'+i,{...s,exerciseIndex:ei,setIndex:i,exerciseName:d.name},{event_id:legacyId(h.sessionId+':'+ei+':'+i),exercise_name:d.name,set_index:i,weight_text:String(s.weight??''),reps_text:String(s.reps??''),rir_text:String(s.rir??''),completed:!!s.done});
+        const index=Number.isInteger(s.setIndex)&&s.setIndex>=0&&s.setIndex<=50?s.setIndex:i;
+        const key=ei+'-'+index,timed=window.IronSixLoadAccounting?.timed(d,s);
+        // Active rows still use one editor for reps and seconds.
+        const row={...s,reps:timed?String(s.seconds??s.duration??s.reps??''):s.reps,valueUnit:timed?'seconds':'reps'};
+        delete row.seconds;delete row.duration;
+        today[key]=copy(row);
+        append(u,'set',key,{...row,exerciseIndex:ei,setIndex:index,exerciseName:d.name},{event_id:legacyId(namespace+':'+key),exercise_name:d.name,set_index:index,weight_text:String(s.weight??''),reps_text:String(row.reps??''),rir_text:String(s.rir??''),completed:!!s.done});
       }));
-      append(u,'finish','session',{key:h.workoutKey,plan:migratedPlan,today,history:h,workoutMinutes:h.duration||60,trainingMode:h.trainingMode||'traditional'},{event_id:legacyId(h.sessionId+':finish')});
+      append(u,'finish','session',{key:h.workoutKey,plan:migratedPlan,today,history:h,workoutMinutes:h.duration||60,trainingMode:h.trainingMode||'traditional'},{event_id:legacyId(namespace+':finish')});
     }
     u.workoutDraft=original;
     if(!u.workoutDraft&&Object.keys(u.today||{}).length)ensure(u,plan);
+  }
+  function importDraft(u,draft,today){
+    const plan=draft.plan,key=draft.key;
+    if(!Object.hasOwn(WORKOUT_META,key)||!Array.isArray(plan)||!plan.length||plan.length>100||
+       plan.some(ex=>!ex||typeof ex.name!=='string'||!Number.isInteger(ex.sets)||ex.sets<1||ex.sets>51))return false;
+    const rows={};
+    for(const [row,value] of Object.entries(today)){
+      if(!/^\d+-\d+$/.test(row)||!value||typeof value!=='object')continue;
+      const [ei,si]=row.split('-').map(Number);
+      if(plan[ei]&&si<plan[ei].sets)rows[row]=copy(value);
+    }
+    if(!Object.keys(rows).length)return false;
+    // Build a fresh archived copy without switching the active profile,
+    // reusing foreign event IDs or restoring a running timer.
+    const temp={...u,today:rows,program:{...u.program,currentWorkoutKey:key},
+      workoutDraft:{id:uuid(),key,heads:{},plan,difficulty:draft.difficulty||'balanced'}};
+    const event=append(temp,'archive','session',{...snapshot(temp),reason:'Backup recovery'});
+    return !!event._durable;
   }
   function replay(profileId,scope=owner()){
     const sessions=new Map();
@@ -223,7 +248,7 @@
   function renderTable(){
     const u=activeUser(),el=document.getElementById('savedWorkoutTable');if(!el)return;
     const rows=all().filter(e=>e.profile_client_id===u.id&&e.kind==='set').slice(-100).reverse();
-    el.innerHTML=`<p>Last 100 edits, newest first. Earlier revisions are retained. Blank means not entered—not zero.</p><div style="overflow:auto"><table><thead><tr><th>Exercise / set</th><th>lb</th><th>Reps</th><th>RIR</th><th>Done</th><th>Save</th></tr></thead><tbody>${rows.map(e=>`<tr><td>${escapeHtml(e.exercise_name)} · ${e.set_index+1}</td><td>${escapeHtml(e.weight_text)}</td><td>${escapeHtml(e.reps_text)}</td><td>${escapeHtml(e.rir_text)}</td><td>${e.completed?'✓':'—'}</td><td>${e.sequence?'Database':'Local / pending'}</td></tr>`).join('')||'<tr><td colspan="6">No recorded edits yet.</td></tr>'}</tbody></table></div>`;
+    el.innerHTML=`<p>Last 100 edits, newest first. Earlier revisions are retained. Blank means not entered—not zero.</p><div style="overflow:auto"><table><thead><tr><th>Exercise / set</th><th>lb</th><th>Reps or seconds</th><th>RIR</th><th>Done</th><th>Save</th></tr></thead><tbody>${rows.map(e=>`<tr><td>${escapeHtml(e.exercise_name)} · ${e.set_index+1}</td><td>${escapeHtml(e.weight_text)}</td><td>${escapeHtml(e.reps_text)}${e.payload?.valueUnit==='seconds'&&e.reps_text?' sec':''}</td><td>${escapeHtml(e.rir_text)}</td><td>${e.completed?'✓':'—'}</td><td>${e.sequence?'Database':'Local / pending'}</td></tr>`).join('')||'<tr><td colspan="6">No recorded edits yet.</td></tr>'}</tbody></table></div>`;
     const sessions=replay(u.id);const recovery=document.getElementById('workoutRecovery');
     if(recovery){recovery.innerHTML=sessions.slice(-20).reverse().map(s=>`<button type="button" class="btn secondary" data-recover="${s.id}">${escapeHtml(WORKOUT_META[s.key]?.short||s.key)} · ${escapeHtml(s.status)}${s.conflicts?' · concurrent edits retained':''} · Restore copy</button>`).join('');recovery.querySelectorAll('[data-recover]').forEach(b=>b.addEventListener('click',()=>{
       const s=sessions.find(x=>x.id===b.dataset.recover);if(!s?.plan)return;
@@ -262,7 +287,7 @@
     return doomed.length;
   }
 
-  window.IronSixJournal={forget,captureSet,ensure,archive,finish,changePlan,replacePlan,timerCheckpoint,migrateUser,restore,replay,pending,all,ingest,flush,status,renderTable,installUI,exportLog,hydrated,setSendTimeout:ms=>{sendTimeout=Number(ms)>0?Number(ms):10000},setTransport:fn=>{transport=fn;schedule()}};
+  window.IronSixJournal={forget,captureSet,ensure,archive,finish,changePlan,replacePlan,timerCheckpoint,migrateUser,importDraft,restore,replay,pending,all,ingest,flush,status,renderTable,installUI,exportLog,hydrated,setSendTimeout:ms=>{sendTimeout=Number(ms)>0?Number(ms):10000},setTransport:fn=>{transport=fn;schedule()}};
   window.addEventListener('online',schedule);
   window.addEventListener('storage',event=>{if(event.key?.startsWith(PREFIX)&&event.newValue){try{const record=JSON.parse(event.newValue);const old=events.get(record.event_id);if(!old?.sequence||record.sequence){record._durable=true;events.set(record.event_id,record);status();schedule()}}catch(_){}}});
   window.addEventListener('beforeunload',event=>{if(pending().some(e=>!e._durable)){event.preventDefault();event.returnValue='Some edits are not saved.'}});

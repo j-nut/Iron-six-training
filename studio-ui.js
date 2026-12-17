@@ -22,7 +22,10 @@
       if(group.querySelector('.ix-profile-details'))return;
       const legend=group.querySelector('legend');if(!legend)return;
       const details=document.createElement('details');details.className='ix-profile-details';
-      const summary=document.createElement('summary');summary.textContent=legend.textContent.trim();details.appendChild(summary);
+      const summary=document.createElement('summary');summary.textContent=legend.firstChild.textContent.trim();
+      if(legend.querySelector('.pr-optional')){
+        const tag=document.createElement('span');tag.className='ix-optional';tag.textContent='Optional';summary.append(tag);
+      }details.appendChild(summary);
       const content=document.createElement('div');content.className='ix-profile-content';
       [...group.children].filter(n=>n!==legend).forEach(n=>content.appendChild(n));
       details.appendChild(content);group.appendChild(details);
@@ -63,6 +66,7 @@
       // Add a non-interactive accessibility label for the active tab and
       // preserve the existing navigation implementation and button events.
       for(const button of document.querySelectorAll('.bottom-nav .navbtn')){
+        if(button.classList.contains('active'))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
         if(!button.getAttribute('aria-label')){
           const label=button.querySelector('span')?.textContent||button.textContent;
           button.setAttribute('aria-label',label.trim());

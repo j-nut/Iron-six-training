@@ -29,6 +29,56 @@
     return `<div class="media-cues"><ul>${cues}</ul>${mistake}</div>`;
   }
 
+  // These original sheets show the lowering phase but their printed footers
+  // call the lowest position "top". The values mark where each footer starts,
+  // as a percentage of the original height. Keep the full poses and replace
+  // only those footers, including in the enlarged view.
+  const descentSheets = new Map([
+    ['barbell-back-squat',79], ['barbell-box-squat',79], ['bodyweight-split-squat',82],
+    ['cyclist-squat',87], ['dumbbell-bulgarian-split-squat',82], ['dumbbell-front-squat',85],
+    ['goblet-squat',82], ['high-bar-back-squat',85], ['paused-barbell-back-squat',85],
+    ['tempo-bodyweight-squat',82], ['landmine-squat',85], ['landmine-hack-squat',84],
+    ['landmine-reverse-lunge',83], ['barbell-good-morning',82], ['barbell-romanian-deadlift',82],
+    ['dumbbell-romanian-deadlift',82], ['landmine-romanian-deadlift',83], ['single-leg-hip-hinge',80],
+    ['close-grip-push-up',78], ['diamond-push-up',80], ['feet-elevated-push-up',77],
+    ['pike-push-up',75], ['push-up',72], ['tempo-push-up',75], ['wide-push-up',70]
+  ]);
+  function descentFrame(name, media) {
+    const src = media.start || media.frames?.[0] || '';
+    const height = descentSheets.get(src.split('/').pop().replace(/\.webp$/, ''));
+    if (!height || !media.width || !media.height) return '';
+    const fullRep = src.endsWith('/wide-push-up.webp');
+    const phases = fullRep ? '<b>Setup</b><b>Bottom</b><b>Return</b>' : '<b>Setup</b><b>Lower</b><b>Bottom</b>';
+    const ratio = media.width / (media.height * height / 100);
+    return `<button type="button" class="ix-descent" aria-label="Enlarge the ${esc(name)} form guide">`
+      + `<span class="ix-poses" style="aspect-ratio:${ratio}"><img src="${esc(src)}" alt="${esc(name)} movement sequence" loading="lazy" decoding="async"></span>`
+      + `<span class="ix-phases">${phases}</span></button>`;
+  }
+  document.addEventListener('click', event => {
+    const trigger = event.target.closest?.('button.ix-descent');
+    if (!trigger) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'ix-form-zoom';
+    dialog.setAttribute('aria-label', trigger.querySelector('img').alt);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close guide';
+    close.addEventListener('click', () => dialog.close());
+    const frame = document.createElement('div');
+    frame.className = 'ix-descent';
+    for (const child of trigger.children) frame.append(child.cloneNode(true));
+    const viewport = document.createElement('div');
+    viewport.className = 'ix-zoom-scroll';
+    viewport.tabIndex = 0;
+    viewport.append(frame);
+    const hint = document.createElement('small');
+    hint.textContent = 'Scroll to see all positions';
+    dialog.append(hint, close, viewport);
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+
   function one(name, resolved, compact) {
     if (!resolved.media || resolved.tier >= 4) return missing(name);
     const media = resolved.media;
@@ -44,8 +94,8 @@
       const size = media.width && media.height ? ` width="${esc(media.width)}" height="${esc(media.height)}"` : '';
       return `<figure class="exercise-media composite ${compact ? 'compact' : ''}" data-exercise-name="${esc(name)}" data-media-tier="${esc(resolved.tier)}" data-media-id="${esc(media.id)}">`
         + `<div class="exercise-media-frames composite">`
-        + `<a href="${esc(src)}" target="_blank" rel="noopener" aria-label="Enlarge the ${esc(name)} form guide">`
-        + `<img src="${esc(src)}" alt="${esc(name)} — start, midpoint and finish positions"${size} loading="lazy" decoding="async"></a></div>`
+        + (descentFrame(name, media) || `<a href="${esc(src)}" target="_blank" rel="noopener" aria-label="Enlarge the ${esc(name)} form guide">`
+        + `<img src="${esc(src)}" alt="${esc(name)} — start, midpoint and finish positions"${size} loading="lazy" decoding="async"></a>`) + '</div>'
         + (compact ? '' : cueList(media))
         + `<figcaption>${notice0}${variant0}${attribution(media)}</figcaption></figure>`;
     }
@@ -76,7 +126,7 @@
     return one(name, resolved, compact);
   }
 
-  window.IronSixMediaView = { gallery };
+  window.IronSixMediaView = { gallery, descentFrame };
   document.addEventListener('error', event => {
     const img = event.target; if (img.tagName !== 'IMG') return;
     const figure = img.closest('.exercise-media'); if (!figure) return;

@@ -64,7 +64,10 @@ test('a completed last row cannot hide unfinished earlier sets; completion retai
     a.run("activeUser().today['0-1'].feedback='pain';refreshRemainingWorkout(activeUser(),finalWorkout(activeUser()))");
     assert(d.querySelector('.set-coach-cue').classList.contains('pain'));
     assert.doesNotMatch(d.querySelector('.set-coach-cue').textContent,/Exercise complete/);
-    rows[0].querySelector('.done').click();
+    assert.equal(rows[0].querySelector('.done').disabled,true,'pain must stop outstanding sets');
+    assert.equal(rows[0].querySelector('.weight').value,'');
+    // A fully logged session may also be restored with pain on its last set.
+    a.run("activeUser().today['0-0']={done:true,weight:'50',reps:'6'};refreshRemainingWorkout(activeUser(),finalWorkout(activeUser()))");
     assert.match(d.querySelector('.set-coach-cue').textContent,/Exercise complete.*pain noted/);
     assert.doesNotMatch(d.querySelector('.set-coach-cue').textContent,/next|lb/i);
   }finally{a.close()}
@@ -205,5 +208,7 @@ test('tempo push-ups remain repetitions with effort-based progression',()=>{
   assert.match(card.querySelector('.reps').getAttribute('aria-label'),/reps/);
   const recommendation=a.run("IronSixBodyweightLoad.bodyweightRecommendation(finalWorkout(activeUser())[0],{reps:10,rir:0},activeUser())");
   assert.equal(recommendation.unit,'reps');assert(recommendation.target<10);
+  card.querySelector('.done').click();
+  assert.equal(card.querySelectorAll('.weight')[1].value,'bodyweight','refresh preserves the next bodyweight record');
  }finally{a.close()}
 });

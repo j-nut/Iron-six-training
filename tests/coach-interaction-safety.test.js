@@ -57,3 +57,16 @@ test('a pending Coach response cannot steal focus or scroll another view',async(
 test('Coach times out a stalled response body and re-enables sending',async()=>{
  const a=app();try{let expire;const timer=a.w.setTimeout.bind(a.w);a.w.setTimeout=(fn,ms,...args)=>ms===30000?(expire=fn,12345):timer(fn,ms,...args);a.ask('stalled');a.requests.find(x=>x.url==='/api/coach').resolve({ok:true,headers:{get:()=> 'application/json'},json:()=>new Promise(()=>{})});await turn();expire();await turn();assert.match(a.run('activeUser().coachMessages.at(-1).text'),/timed out/);assert.equal(a.w.document.querySelector('.coach-send').disabled,false)}finally{a.close()}
 });
+test('an urgent symptom cancels stale training advice and hides follow-up actions',async()=>{
+ const a=app();try{
+   a.ask('What next?');
+   a.ask('I have chest pain and shortness of breath. What weight should I use?');
+   assert.match(a.run('activeUser().coachMessages.at(-1).text'),/emergency number/);
+   a.reply({reply:'Continue your exercise',actions:[{type:'set_duration',minutes:30}],followUps:['Next set']});
+   await turn();
+   a.ask('Should I continue?');
+   assert.equal(a.requests.filter(x=>x.url==='/api/coach').length,1);
+   assert.match(a.run('activeUser().coachMessages.at(-1).text'),/emergency number/);
+   assert.equal(a.w.document.querySelectorAll('.coach-action button,#coachQuick button').length,0);
+ }finally{a.close()}
+});

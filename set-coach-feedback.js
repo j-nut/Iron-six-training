@@ -37,7 +37,7 @@
     let latest=null;
     for(let i=0;i<rows.length;i++){
       const set=user.today?.[`${ei}-${i}`];
-      if(set?.done) latest={set,index:i,user,ei,complete,nextIndex};
+      if(set?.done&&latest?.set.feedback!=='pain') latest={set,index:i,user,ei,complete,nextIndex};
     }
     return latest;
   }
@@ -45,6 +45,7 @@
   function recommendation(latest,exercise){
     if(!latest||!exercise) return null;
     if(latest.complete) return {tone:'complete',text:latest.set.feedback==='pain'?'Exercise complete · pain noted.':'Exercise complete · all working sets logged.'};
+    if(latest.set?.feedback==='pain')return {tone:'pain',text:'Skip this movement. Choose an alternative only if it is pain-free.'};
     if(!latest.set?.feedback) return null;
     const {set,user,ei}=latest;
     let rec=null;
@@ -59,7 +60,7 @@
     const rirText=String(set.rir??'').trim();
     const rir=rirText===''?null:Number(rirText);
 
-    if(feedback==='pain') return {tone:'pain',text:'Pain noted · stop or swap this movement rather than pushing the next set.'};
+    if(rec?.stop)return {tone:'down',text:rec.label};
     if(rec?.label){
       const target=rec.load&&rec.reps?`${window.IronSixLoadAccounting?.loadText(exercise,rec.load,user)||rec.load+' lb'} × about ${rec.reps}`:null;
       let lead=rec.label.replace(/\s*[—-]\s*/g,' · ');

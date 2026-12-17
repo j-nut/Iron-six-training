@@ -116,7 +116,10 @@
       if(loadFactor<1)chosen._loadFactor=loadFactor;
       const oldSets=Math.max(1,n(chosen.sets)||1),sets=reduce(oldSets,factor);
       const volumeReason=sets<oldSets?`${state.phase==='Build'?'Readiness':'How recovered you are'} adjusted volume (${oldSets}→${sets} sets).`:'';
-      const reasons=[loadReason,limitReason,volumeReason].filter(Boolean).join(' ');
+      const youth=n(u?.age)>0&&n(u.age)<18;
+      if(youth)chosen._extraRir=Math.max(2,n(chosen._extraRir));
+      const practice=youth?'Practice technique with qualified adult supervision. Keep several reps in reserve and avoid maximal attempts.':'';
+      const reasons=[loadReason,limitReason,volumeReason,practice].filter(Boolean).join(' ');
       if(reasons)chosen._adaptReason=chosen._adaptReason?`${chosen._adaptReason} ${reasons}`:reasons;
       if(sets<oldSets){chosen.sets=sets;chosen.prescription=String(chosen.prescription||'').replace(/^\d+\s*×/,sets+' ×')}
       // Alternatives carry template prescriptions; the cards must describe the
