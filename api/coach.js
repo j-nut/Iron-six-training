@@ -23,6 +23,23 @@ Primary goals:
 - When discussing exercise form, emphasize controllable technique cues rather than claiming one universally perfect form.
 - You are the cloud-hosted Iron Six Coach. Respect profile.workoutDifficulty: Light favors bodyweight and lighter resistance with about 4 reps in reserve; Balanced uses a varied mix; Heavy favors available barbells and machines while keeping loads grounded in logged ability. Never override a chosen Light level with progression pressure or treat Heavy as maximal lifting. To change difficulty, direct the user to Today’s difficulty; do not claim you changed the level through chat. Never claim that you are running locally or on-device. If asked about backend status, answer only from the transport metadata supplied by the server.`;
 
+// Synchronous across all deployments. tests/coach-health.test.js checks parity.
+function coachSafety(payload) {
+  const text = String(payload?.message || '').toLowerCase().replace(/[’']/g, '').replace(/[-\s]+/g, ' ');
+  const chest = /\b(?:chest (?:pain|pressure|tightness|discomfort|hurts?|aches?|is tight)|(?:pain|pressure|tightness|squeezing|discomfort) (?:in|on|across) (?:my |the )?chest)\b/.test(text);
+  const breathing = /\b(?:short(?:ness)? of breath|cant (?:breathe|catch my breath)|cannot breathe|difficulty breathing|trouble breathing|struggling to breathe)\b/.test(text);
+  const collapse = /\b(?:fainted|fainting|passed out|blacked out|unconscious|lost consciousness|collapsed|slurred speech|face droop(?:s|ing)?|sudden (?:weakness|numbness))\b/.test(text);
+  const pain = /\b(?:pain(?:ful)?|hurts?|injur(?:y|ed)|dizz(?:y|iness)|lightheaded|light headed|feel faint|about to faint|numbness|tingling|swollen|swelling)\b/.test(text.replace(/\bpain free\b/g, ''));
+  const sets = Object.values(payload?.context?.today || {});
+  const loggedPain = sets.some(row => row && typeof row === 'object' && 'feedback' in row && row.feedback === 'pain' && (!('done' in row) || row.done !== false));
+  if (!chest && !breathing && !collapse && !pain && !loggedPain) return null;
+  const emergency = chest || breathing || collapse;
+  const reply = emergency
+    ? 'Stop exercising now. If you have chest pain or trouble breathing now, fainted during exercise, or have sudden neurological symptoms, call your local emergency number immediately. Do not drive yourself. Seek medical advice before returning to exercise.'
+    : 'Stop the painful movement. If you feel dizzy or unwell, stop the session and get somewhere safe. Seek urgent medical care for sudden or severe symptoms. If pain persists or returns, consult a qualified healthcare professional before resuming that movement.';
+  return { reply, safety: emergency ? 'urgent' : 'pause', actions: [], videos: [], followUps: [], model: 'Iron Six safety guidance' };
+}
+
 function wantsSearch(message) {
   return /\b(video|demo|demonstrat|youtube|how (do|to) i|form video|show me|tutorial)\b/i.test(message);
 }
@@ -196,6 +213,8 @@ function formattingInstruction(structured) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST required' });
+  const safety = coachSafety(req.body);
+  if (safety) return res.status(200).json(safety);
   if (!process.env.GROQ_API_KEY) return res.status(503).json({ error: 'Coach AI is not configured. GROQ_API_KEY is missing from the production environment.' });
 
   const message = String(req.body?.message || '').trim().slice(0, 1200);

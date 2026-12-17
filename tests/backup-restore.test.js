@@ -162,3 +162,42 @@ test('a restored session is replayable from the journal, not just listed',async(
     assert(sessions.length>=2,`imported history must be rebuilt into the journal, saw ${sessions.length}`);
   }finally{a.close()}
 });
+
+test('merge requires a single selected source and does not mix different lifters',()=>{
+  const a=app();
+  try{
+    const lee=profile('Lee',1),alex=profile('Alex',1);
+    alex.history[0].ts+=864e5;alex.history[0].details[0].sets[0].weight='285';
+    const file=backup([lee,alex]),api=a.w.IronSixBackupRestore;
+    assert.throws(()=>api.restore(file,{mode:'merge'}),/select one backup profile/i);
+    assert.equal(a.run('activeUser().history.length'),0);
+    const dialog=api.chooseMode(file),button=dialog.querySelector('#restoreMerge'),source=dialog.querySelector('#restoreSource');
+    assert(button.disabled);
+    source.value='1';source.dispatchEvent(new a.w.Event('change'));button.click();
+    assert.equal(a.run('activeUser().history.length'),1);
+    assert.equal(a.run('activeUser().history[0].details[0].sets[0].weight'),'285');
+    assert.equal(api.restore(file,{mode:'merge',sourceIndex:1}).addedSessions,0,'legacy timestamp is stable after migration');
+  }finally{a.close()}
+});
+
+test('restored copies keep separate replay histories and preserve unfinished work as an archived copy',()=>{
+  const a=app();
+  try{
+    const source=profile('Lee',1);
+    source.history[0].sessionId='test-shared-session';
+    source.history[0].details[0].sets=[{done:true,weight:'95',reps:'7',setIndex:2}];
+    source.workoutDraft={id:'old',key:'push_a',plan:[{name:'Push-Up',sets:3,prescription:'3 × 8–12'}]};
+    source.today={'0-1':{reps:'9',done:true}};
+    a.restore(backup([source]));
+    const first=a.run('data.users.at(-1).id');
+    source.name='Lee copy';
+    a.restore(backup([source]));
+    for(const id of [first,a.run('data.users.at(-1).id')]){
+      const replay=a.w.IronSixJournal.replay(id),finished=replay.find(x=>x.status==='finished');
+      assert.equal(replay.length,2);assert.equal(finished.today['0-2'].weight,'95');
+      assert.equal(finished.plan[0].sets,3);
+      assert.equal(replay.find(x=>x.status==='archived').today['0-1'].reps,'9');
+    }
+    assert.equal(a.run('data.users.at(-1).workoutDraft'),null);
+  }finally{a.close()}
+});

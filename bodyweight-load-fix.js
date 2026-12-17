@@ -22,6 +22,35 @@
     return BODYWEIGHT_NAME.test(name) || (typeof exerciseLoadEquipment === 'function' && exerciseLoadEquipment(exercise) === 'bodyweight');
   }
 
+  // A circuit interval describes available time. Only the exercise's original
+  // hold prescription and actual seconds are comparable to a previous hold.
+  const amount = (set, timed) => Number(timed ? set?.seconds || set?.duration || set?.reps : set?.reps);
+  const currentEvidence = sets => sets.find(s => s.feedback === 'pain') || sets.at(-1);
+  function priorBodyweightSet(user, exercise, timed) {
+    const name = exercise.name?.trim().toLowerCase();
+    const now = Date.now();
+    let newest = 0, evidence = null;
+    for (const session of user?.history || []) {
+      const ts = Number(session.ts);
+      if (!(ts > newest && ts <= now)) continue;
+      for (const prior of session.details || []) {
+        if (String(prior.name || '').trim().toLowerCase() !== name) continue;
+        const sets = (prior.sets || []).filter(set => {
+          if (!set || set.done === false) return false;
+          const duration = isTimed(prior) || Number(set.seconds) > 0 || Number(set.duration) > 0;
+          const value = amount(set, timed);
+          return duration === timed && Number.isInteger(value) && value > 0;
+        });
+        if (!sets.length) continue;
+        newest = ts;
+        // Explicit difficulties outweigh a stronger opening set. Otherwise
+        // start from opening capacity rather than the most fatigued last set.
+        evidence = sets.find(s => s.feedback === 'pain') || sets.find(s => s.feedback === 'hard') || sets[0];
+      }
+    }
+    return evidence;
+  }
+
   function bodyweightRecommendation(exercise, completedSet = null, user = null) {
     const timed = isTimed(exercise);
     const unit = timed ? 'sec' : 'reps';
@@ -29,35 +58,47 @@
     const range = hold ? [Number(hold[1]),Number(hold[2]||hold[1])] : typeof repRange === 'function' ? repRange({...exercise,prescription:exercise._repPrescription||exercise.prescription}) : [8, 12];
     const lo = Number(range?.[0]) || 8, hi = Number(range?.[1]) || 12;
     const midpoint = Math.round((lo + hi) / 2);
+    const opening = !completedSet;
+    if (opening) completedSet = priorBodyweightSet(user, exercise, timed);
+    const novice = user?.trainingLevel === 'beginner' || (Number(user?.age)>0 && Number(user.age)<18);
     if (!completedSet) {
+      const start = novice ? lo : midpoint;
       return {
         load: null,
-        target: midpoint,
-        text: `Bodyweight × about ${midpoint} ${unit}`,
+        target: start,
+        text: `Bodyweight × about ${start} ${unit}`,
         unit,
         confidence: 'Bodyweight',
         detail: timed ? 'Hold with control for the target time. Stop the hold if your form breaks down.' : 'No external load is prescribed. Progress with clean reps, control, range of motion, and harder variations when appropriate.'
       };
     }
-    const reps = Number(completedSet.reps) || 0;
+    const reps = amount(completedSet, timed) || 0;
     const rirText = String(completedSet.rir ?? '').trim();
     const rir = rirText === '' ? null : Number(rirText);
     let target = Math.max(lo, Math.min(hi, reps || midpoint));
     const feedback = String(completedSet.feedback || '').toLowerCase();
     const level = exercise?._difficulty || window.IronSixDifficulty?.effectiveFor?.(user) || user?.workoutDifficulty;
-    const reserve = level === 'light' ? 4 : typeof goalTargetRir === 'function' ? goalTargetRir(user) : 2;
-    if (feedback === 'pain') return {load:null,reps:Math.min(reps||target,target),target:Math.min(reps||target,target),unit,
-      label:'Pain/discomfort noted — stop and reassess this movement',
-      text:'Pain/discomfort noted — stop and reassess this movement before another set.',confidence:'Bodyweight progression',
-      detail:'Do not progress through pain. Choose a pain-free substitute when appropriate.'};
+    const reserve = (level === 'light' ? 4 : typeof goalTargetRir === 'function' ? goalTargetRir(user) : 2)
+      + Math.max(0, Number(exercise._extraRir) || 0);
+    if (feedback === 'pain') {
+      const text = 'Pain noted — stop and reassess this movement.';
+      return {stop:true, direction:'stop', load:null, reps:null, target:null, unit, label:text,
+        text, confidence:'Reassess first', detail:'Choose a pain-free alternative or skip this movement.'};
+    }
     if (timed) {
-      return {load:null,reps:target,target,unit,label:'Repeat a controlled hold',
-        text:`Repeat a controlled hold: aim for about ${target} sec.`,confidence:'Timed bodyweight hold',
+      // A missed minimum is evidence to reduce the hold, never to round it up.
+      const reduce = feedback === 'hard' || reps < lo;
+      target = Math.max(1, Math.min(hi, reduce ? Math.floor(reps * .8) : reps));
+      const label = reduce ? 'Shorter hold or easier variation' : 'Repeat a controlled hold';
+      return {load:null,reps:target,target,unit,label,
+        text:`${label}: aim for about ${target} sec.`,confidence:opening?'Previous hold':'Timed bodyweight hold',
         detail:'Keep a steady position and stop if your form breaks down. Duration is recorded in seconds.'};
     }
     let label = 'Repeat clean bodyweight reps';
     if (reps < lo || feedback === 'hard' || (rir !== null && rir < reserve)) {
-      target = Math.max(1, reps - Math.max(1, Math.ceil(reserve - (rir ?? reserve))));
+      const reduction = feedback === 'hard' || (rir !== null && rir < reserve)
+        ? Math.max(1, Math.ceil(reserve - (rir ?? reserve))) : 0;
+      target = Math.min(hi, Math.max(1, reps - reduction));
       label = target < lo ? 'Use an easier variation or rest longer; keep the next set comfortable' : 'Reduce reps to leave more in reserve';
     } else if (reps >= hi && rir !== null && rir >= reserve) {
       target = hi;
@@ -66,6 +107,7 @@
       target = Math.min(hi, reps + Math.max(1, Math.round(rir - reserve)));
       label = 'Add reps before making the variation harder';
     }
+    if (opening) target = Math.min(target, reps + 1);
     return {
       load: null,
       reps: target,
@@ -73,8 +115,9 @@
       unit,
       label,
       text: `${label}: aim for about ${target} reps.`,
-      confidence: 'Bodyweight progression',
-      detail: 'Progress bodyweight work with reps and movement difficulty rather than an invented pound value.'
+      confidence: opening ? 'Previous performance' : 'Bodyweight progression',
+      detail: target < lo ? 'Use an easier variation or add assistance. Stop when form breaks down.' :
+        'Progress with controlled reps and movement difficulty.'
     };
   }
 
@@ -89,7 +132,7 @@
     suggestedLoadObject = function (user, exercise, exerciseIndex) {
       if (isBodyweightExercise(exercise)) {
         const completed = typeof currentSessionCompleted === 'function' ? currentSessionCompleted(user, exerciseIndex) : [];
-        return bodyweightRecommendation(exercise, completed[completed.length - 1] || null, user);
+        return bodyweightRecommendation(exercise, currentEvidence(completed) || null, user);
       }
       return originalSuggested(user, exercise, exerciseIndex);
     };
@@ -100,7 +143,7 @@
       if (isBodyweightExercise(exercise)) {
         const completed = typeof currentSessionCompleted === 'function' ? currentSessionCompleted(user, exerciseIndex) : [];
         if (!completed.length) return null;
-        return bodyweightRecommendation(exercise, completed[completed.length - 1], user);
+        return bodyweightRecommendation(exercise, currentEvidence(completed), user);
       }
       return originalNextSet(user, exercise, exerciseIndex);
     };

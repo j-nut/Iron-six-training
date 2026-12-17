@@ -135,7 +135,11 @@ test('timed holds saved in the reps field never become repetition or load record
     a.user.history.forEach(h=>h.details[0].prescription='3 × 20–40 sec');
     const h=a.api.highlights(a.user,now);
     assert.equal(h.sets,2);assert.equal(h.reps,0);assert.equal(h.volume,0);assert.equal(h.records.length,0);
-    assert.match(a.api.csv(a.user.history),/"20","40"/,'raw logged values remain exportable');
+    assert.match(a.api.csv(a.user.history),/"20","","","40"/,'export hold time in Seconds with blank Reps');
+    assert.equal(a.user.history[1].details[0].sets[0].reps,'40','reading a legacy hold never rewrites history');
+    a.w.renderHistory();
+    const row=a.w.document.querySelector('.history-session table tbody tr');
+    assert.equal(row.cells[2].textContent,'—');assert.equal(row.cells[4].textContent,'40');
   }finally{a.close()}
 });
 test('tempo instructions preserve repetition totals and records',()=>{
@@ -144,4 +148,30 @@ test('tempo instructions preserve repetition totals and records',()=>{
     a.user.history.forEach(h=>h.details[0].prescription='3 × 8–15 • 3 sec down');
     const h=a.api.highlights(a.user,now);assert.equal(h.reps,18);assert.equal(h.volume,540);assert.equal(h.records.length,1);
   }finally{a.close()}
+});
+
+test('bodyweight rep and hold records require a comparable prior entry and preserve raw units',()=>{
+  const now=Date.now(),list=[
+    session(now-6000,'Push-Up',[set('bodyweight','8')]),
+    session(now-5000,'Push-Up',[set('BW','10')]),
+    session(now-4000,'Push-Up',[set('','90')]),
+    session(now-3000,'Push-Up',[set('10','6')]),
+    session(now-2000,'Plank',[{done:true,weight:'bodyweight',seconds:30}]),
+    session(now-1000,'Plank',[{done:true,weight:'bodyweight',seconds:45}])];
+  const a=app(list);
+  try{
+    const h=a.api.highlights(a.user,now);
+    assert.equal(h.records.length,2);
+    assert.equal(h.records[0].type,'Longest bodyweight hold');
+    assert.equal(a.api.setLabel(h.records[0].set),'45 sec hold');
+    assert.equal(h.records[1].type,'Most bodyweight reps');
+    assert.equal(a.api.setLabel(h.records[1].set),'Bodyweight × 10 reps');
+    assert.equal(h.volume,60);
+  }finally{a.close()}
+});
+
+test('the weekly count and activity strip use the same seven local calendar days',()=>{
+  const now=new Date(2026,3,21,14).getTime();
+  const a=app([session(new Date(2026,3,14,22).getTime()),session(new Date(2026,3,15,0).getTime()),session(now)]);
+  try{assert.equal(a.api.highlights(a.user,now).sessions7,2)}finally{a.close()}
 });

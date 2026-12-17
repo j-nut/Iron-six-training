@@ -618,7 +618,7 @@ body.ix-studio .app .topbar::after{height:2px;width:38px;background:var(--accent
 body.ix-studio .app .brand{min-width:0;display:flex!important;flex-direction:row!important;text-decoration:none}
 body.ix-studio .app .brand>img,body.ix-studio .app .brand>.pr-brand-context{display:none!important}
 body.ix-studio .ix-brand-lockup{display:flex;align-items:center;gap:9px;white-space:nowrap}
-body.ix-studio .ix-brand-emblem{display:grid;place-items:center;background:var(--accent);color:#172008;width:32px;height:35px;font-family:'IX Display',Impact,sans-serif;font-size:29px;font-weight:700;font-style:italic;letter-spacing:-3px;padding-right:4px;clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)}
+body.ix-studio .ix-brand-emblem{display:grid;line-height:1;place-items:center;background:var(--accent);color:#172008;width:32px;height:35px;font-family:'IX Display',Impact,sans-serif;font-size:29px;font-weight:700;font-style:italic;letter-spacing:-3px;padding-right:4px;clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)}
 body.ix-studio .ix-brand-copy{display:grid;gap:4px}
 body.ix-studio .ix-brand-name{font-family:'IX Display',Impact,sans-serif;font-style:italic;font-size:25px;font-weight:700;letter-spacing:.04em;line-height:1;color:var(--text)}
 body.ix-studio .ix-brand-line{font-size:9px;line-height:1;letter-spacing:.14em;font-weight:700;color:var(--muted)}
@@ -795,4 +795,130 @@ body.ix-studio .app #exerciseList.sc-overview-mode .bodyweight-exercise.timed-ex
 /* Keep hidden guided navigation authoritative after all layout rules. */
 body.ix-studio .app #sessionCardNav.sc-hidden{
   display:none!important;
+}
+
+/* Shared surfaces. Use the profile accent for action and completed work. */
+body.ix-studio{
+  --ix-bg:#0e100f;--ix-panel:#191d1b;--ix-panel2:#252b27;--ix-edge:#38403b;
+  --ix-mid:#c1cac4;--ix-dim:#a0ada5;
+  --ix-tint:rgba(var(--accent-rgb),.08);
+  background:radial-gradient(ellipse at 78% -100px,var(--ix-tint),transparent 440px),var(--ix-bg)!important;
+}
+body.ix-studio .app .view>.pr-page-hero{
+  isolation:isolate;overflow:hidden;
+  background:linear-gradient(112deg,#1d221f 30%,transparent),linear-gradient(125deg,var(--surface) 52%,rgba(var(--accent-rgb),.13))!important;
+  border-radius:18px!important;
+}
+body.ix-studio .app .view>.pr-page-hero::before{
+  height:3px;width:64px;left:20px;top:0;border-radius:0 0 3px 3px;
+}
+body.ix-studio .app .view>.pr-page-hero::after{
+  content:"";width:260px;height:260px;right:-105px;bottom:-116px;opacity:.9;
+  border-radius:50%;transform:none;
+  background:radial-gradient(circle,transparent 12%,rgba(var(--accent-rgb),.16) 12.5% 14%,transparent 14.5% 31%,var(--ix-tint) 31.5% 43%,transparent 43.5% 55%,var(--ix-tint) 55.5% 56%,transparent 56.5% 61%,var(--ix-tint) 61.5% 69%,transparent 69.5%);
+}
+body.ix-studio .app .view>.pr-page-hero h1{overflow-wrap:anywhere;line-height:1.04!important}
+body.ix-studio .app .view>.pr-page-hero p{font-size:13px!important;line-height:1.5!important}
+body.ix-studio .app .view .pr-session-summary>div+div{padding-left:14px!important;border-left:1px solid var(--ix-hair)!important}
+body.ix-studio .app .view .pr-session-summary strong{color:var(--accent)!important}
+body.ix-studio .app .view .pr-session-summary span{font-size:11px!important}
+body.ix-studio .app .view :is(.btn,.awc-action,.iconbtn,.profile-card,.shell-panel,.pr-analysis,.pr-profile-group,.history-session),
+body.ix-studio .app #today #sessionStart,body.ix-studio .app #today #sessionCardNav{border-radius:12px!important}
+body.ix-studio .app .view .btn.primary,body.ix-studio .app #today #sessionBeginBtn{
+  border-radius:11px!important;box-shadow:inset 0 1px #fff4,0 6px 18px rgba(var(--accent-rgb),.07)!important;
+}
+body.ix-studio .bottom-nav{
+  background:rgba(20,24,22,.98)!important;border-radius:18px!important;
+  box-shadow:0 8px 30px #0008,0 -10px 20px #0e100f66!important;
+}
+body.ix-studio .bottom-nav .navbtn.active{border-radius:12px!important;color:var(--accent)!important;background:var(--ix-tint)!important}
+body.ix-studio .toast{bottom:calc(103px + var(--app-safe-bottom,0px))!important;pointer-events:none}
+body.ix-studio .toast button{pointer-events:auto}
+body.ix-studio .app .ix-optional{margin-inline-start:8px;color:var(--muted);font-size:11px;font-weight:500}
+body.ix-studio .app .view .pr-analysis summary,body.ix-studio .app .view details>summary{cursor:pointer}
+body.ix-studio .app .view details>summary::marker{color:var(--accent)}
+body.ix-studio .app #today.session-prestart .ix-active-workout-section>.section-head{display:none!important}
+body.ix-studio .app #today #sessionStartTitle{margin:0 0 4px!important}
+body.ix-studio .app #today #sessionStartText{margin:4px 0 14px!important;font-size:13px!important}
+body.ix-studio .app #exerciseList .ix-effort{font-size:12px;line-height:1.4;font-weight:600;color:var(--muted)}
+body.ix-studio .app #exerciseList .ix-effort:empty{display:none}
+body.ix-studio .app #exerciseList.awc-focus .exercise:not(.sc-hidden){border-radius:16px!important}
+body.ix-studio .app #exerciseList.awc-focus .exercise:not(.sc-hidden) .exercise-title .suggestion{
+  padding:0!important;margin:8px 0 3px!important;min-width:0;overflow-wrap:anywhere;
+}
+body.ix-studio .app #exerciseList .exercise .ix-rationale{font-size:13px;color:var(--muted)}
+body.ix-studio .app #exerciseList .sc-set-focus .sc-set-picker .sc-next-set{
+  width:auto;min-width:68px;flex:0 0 auto;padding-inline:8px!important;
+}
+body.ix-studio .app #exerciseList .sc-set-focus .sc-set-choice{min-width:44px;padding-inline:3px!important}
+body.ix-studio .app #exerciseList .sc-set-focus .sc-set-choice[aria-pressed=true]{background:var(--ix-tint)!important}
+body.ix-studio .app #exerciseList .exercise.ix-stop .exercise-title .suggestion strong{color:#ffb7a5!important;font-size:20px!important}
+body.ix-studio .app #exerciseList .exercise.ix-stop .set-coach-cue{border-color:#c9816c!important;background:#35211b!important}
+body.ix-studio .app #exerciseList .exercise.ix-stop .done:disabled{opacity:.3;cursor:default}
+body.ix-studio .app #exerciseList .exercise.ix-stop .ix-effort{display:none}
+body.ix-studio .app #exerciseList .exercise.ix-stop .sc-next-set{display:none}
+body.ix-studio .app #plan .plan-agenda h3{color:var(--text);overflow-wrap:anywhere}
+body.ix-studio .app .ix-rotation,body.ix-studio .app .ix-week{
+  display:flex;gap:5px;padding:0;margin:14px 0;list-style:none;
+}
+body.ix-studio .app .ix-rotation li,body.ix-studio .app .ix-week li{
+  flex:1 1 0;min-width:0;display:grid;gap:6px;justify-items:center;
+  align-content:start;text-align:center;font-size:12px;font-weight:700;line-height:1.2;
+}
+body.ix-studio .app .ix-rotation li{padding:9px 3px;border-top:2px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
+body.ix-studio .app .ix-rotation [aria-current]{color:var(--accent);border-color:currentColor;background:var(--ix-tint);border-radius:0 0 8px 8px}
+body.ix-studio .app .ix-rotation span,body.ix-studio .app .ix-week span{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:700}
+body.ix-studio .app .ix-week li{color:var(--muted)}
+body.ix-studio .app .ix-week b{
+  display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;
+  width:clamp(26px,8vw,34px);aspect-ratio:1;color:var(--muted);font-size:12px;
+}
+body.ix-studio .app .ix-week li:last-child b{border-color:var(--accent)}
+body.ix-studio .app .ix-week .trained b{background:var(--accent);color:#101310;border-color:var(--accent)}
+body.ix-studio .app #history .history-highlight-grid{border-top:1px solid var(--ix-hair);padding-top:12px;gap:12px}
+body.ix-studio .app #history .history-record{padding:10px 12px;background:#10141299;border-radius:0 9px 9px 0}
+body.ix-studio .app #history .history-record p{font-size:12px!important}
+body.ix-studio .app .view .coach-chat{background:transparent!important;border:0!important;padding:0!important}
+body.ix-studio .app .view .coach-msg.assistant{border-radius:4px 15px 15px 15px!important;background:var(--surface)!important}
+body.ix-studio .app .view .coach-msg.assistant:before{content:'IRON SIX';display:block;font-weight:800;letter-spacing:.12em;font-size:10px;color:var(--accent);margin-bottom:5px}
+body.ix-studio .app .view .coach-compose textarea{border-radius:11px!important;font-size:16px!important}
+body.ix-studio .app #profiles .pr-profile-save{border-radius:12px;box-shadow:0 -8px 16px #0002}
+body.ix-studio .app #profiles .profile-card.active{background:var(--ix-tint)!important}
+body.ix-studio .app .view #circuitClock{font-family:'IX Numbers',sans-serif;font-variant-numeric:tabular-nums;color:var(--accent)}
+body.ix-studio :is(.modal,.accent-modal,.im-modal,#profileMenu){border-radius:18px!important}
+@media(max-width:375px){
+  body.ix-studio .app #history>.pr-page-hero>p{display:none}
+  body.ix-studio .app #history .ix-week{margin:8px 0}
+  body.ix-studio .app .view .pr-session-summary>div+div{padding-left:8px!important}
+  body.ix-studio .app #exerciseList .ix-effort{font-size:11px}
+  body.ix-studio .app #exerciseList.awc-focus .exercise.sc-set-focus:not(.sc-hidden):not(.awc-details) .load-convention{display:none}
+  body.ix-studio .app .ix-rotation{flex-wrap:wrap}
+  body.ix-studio .app .ix-rotation li{flex-basis:26%}
+}
+@media(min-width:760px){
+  body.ix-studio .app .view>.pr-page-hero{padding:30px!important}
+  body.ix-studio .app .view>.pr-page-hero::after{width:420px;height:420px;right:-102px;bottom:-205px}
+  body.ix-studio .app .view>.pr-page-hero .history-highlight-grid{grid-template-columns:repeat(4,1fr)}
+  body.ix-studio .app #today.session-prestart #sessionStart{padding:24px!important}
+  body.ix-studio .app .view .coach-chat{max-height:48svh}
+}
+@media(prefers-reduced-motion:no-preference){
+  body.ix-studio .app .btn,body.ix-studio .bottom-nav .navbtn{transition:background-color .18s,border-color .18s,transform .14s}
+}
+
+/* Replace incorrect baked-in phase labels and preserve them when zoomed. */
+.ix-descent{display:block;width:100%;background:#0b1018;border:0;padding:0;color:#e8edf4}
+button.ix-descent{cursor:zoom-in}
+.ix-descent .ix-poses,.exercise-media.compact .ix-descent .ix-poses{display:block;width:100%;overflow:hidden;padding:0}
+.ix-descent .ix-poses img,.exercise-media.compact .ix-descent .ix-poses img{display:block;width:100%;height:auto;position:static;opacity:1}
+.ix-descent .ix-phases,.exercise-media.compact .ix-descent .ix-phases{display:grid;grid-template-columns:repeat(3,1fr);padding:8px 0 12px;font-size:12px;text-align:center;letter-spacing:.04em;text-transform:uppercase}
+.ix-form-zoom{width:min(96vw,1000px);max-height:92dvh;background:#0b1018;padding:0;color:var(--text);border:1px solid var(--line);border-radius:16px}
+.ix-form-zoom::backdrop{background:#000c}
+.ix-form-zoom>button{display:block;margin:8px 10px 8px auto;min-height:44px;padding:0 16px;color:#121514;background:var(--accent);font-weight:750;border-radius:10px;border:0}
+.ix-zoom-scroll{overflow:auto;max-height:calc(92dvh - 65px)}
+.ix-zoom-scroll .ix-descent{min-width:min(690px,180vw)}
+.ix-form-zoom>small{display:none}
+@media(max-width:740px){
+  .ix-form-zoom>small{display:block;float:left;max-width:45%;margin:12px 0 0 12px;color:var(--muted);font-size:12px}
+  .ix-zoom-scroll{clear:both}
 }

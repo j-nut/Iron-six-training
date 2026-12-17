@@ -89,7 +89,47 @@ function rollingCoverage(u,windowSize=COVERAGE_WINDOW){
   const need=key=>{const floor=SMALL_GROUP_FLOORS[key]||COMPOUND_GROUP_FLOORS[key];return floor?Math.max(0,1-(dose[key]||0)/(floor*scale)):0};
   return {sessions:sessions.length,dose,need};
 }
+// Time is an upper bound. A long slot on the calendar is not evidence of
+// capacity for more work. These conservative starting budgets are planning
+// defaults, not physiological thresholds. Only completed, recent practice
+// of this session earns another set. Never use the calendar alone to progress.
+function introductoryBudget(u){
+  const youth=Number(u.age)>0&&Number(u.age)<18;
+  if(!youth&&u.trainingLevel!=='beginner')return null;
+  const days=Math.max(2,Math.min(6,Number(u.daysPerWeek)||6));
+  const key=u.program?.currentWorkoutKey,now=Date.now();
+  const recent=(u.history||[]).filter(h=>h.workoutKey===key&&h.ts<=now&&now-h.ts<=28*864e5)
+    .sort((a,b)=>b.ts-a.ts).slice(0,3);
+  const practiced=!youth&&recent.length===3&&recent.every(h=>{
+    const done=(h.details||[]).flatMap(d=>d.sets||[]).filter(s=>s.done===true);
+    return done.length>=3&&done.length>=.85*Number(h.plannedSets||done.length)
+      &&done.every(s=>!['pain','hard'].includes(s.feedback)&&(s.rir==null||String(s.rir).trim()===''||Number(s.rir)>=1));
+  });
+  const total=Math.min(youth?8:practiced?12:10,Math.floor((youth?24:practiced?42:36)/days));
+  return {youth,total,main:practiced?3:2,accessory:practiced?2:1};
+}
+// Two slots cannot cover all three full-body anchors. Share them across the
+// split, favoring the longest-neglected family after an abbreviated workout.
+function shortFullBodyOrder(u,anchors){
+  const group=e=>['row','pullup'].includes(e.seedKey)?'pull':
+    ['bench','chest_press','overhead_press'].includes(e.seedKey)?'press':
+    ['squat','hinge','split_squat'].includes(e.seedKey)?'lower':null;
+  const recent=(u.history||[]).slice(0,6);
+  const recency=kind=>{
+    const i=recent.findIndex(h=>(h.details||[]).some(d=>group(d)===kind&&(d.sets||[]).some(s=>s.done===true)));
+    return i<0?Infinity:i;
+  };
+  const key=u.program?.currentWorkoutKey||'';
+  // Alternate pull plane and press angle on two-day weeks. A missed family
+  // still wins over this tiebreak when absent from the previous two sessions.
+  const swap=Number(u.program?.exposures?.[key])%2===1;
+  const pullFirst=key.endsWith('_b')!==swap;
+  const order=key.endsWith('_c')?['press','pull','lower']:pullFirst?['lower','pull','press']:['lower','press','pull'];
+  const age=Object.fromEntries(order.map(k=>[k,Math.max(1,recency(k))]));
+  return anchors.slice().sort((a,b)=>age[group(b)]-age[group(a)]||order.indexOf(group(a))-order.indexOf(group(b)));
+}
 function budgetSessionWorkout(u,workout){
+  const intro=introductoryBudget(u);
   const circuit=u.trainingMode==='circuit',light=window.IronSixDifficulty?.effectiveFor(u)==='light',minutes=Number(u.workoutMinutes||60),budget=Math.max(600,Math.min(7200,minutes*60));
   const used=new Set();
   let pool=workout.filter(e=>e&&exerciseAvailable(u,e)).map(e=>{const selected=circuit?circuitExercise(u,e,used):{...e,_unilateral:unilateralByName(e)};if(selected)used.add(String(selected.name).toLowerCase());return selected}).filter(Boolean);
@@ -103,7 +143,7 @@ function budgetSessionWorkout(u,workout){
   pool=pool.map((e,i)=>({...e,_position:i}));
   // Long sessions add real work instead of repeating the same plan: a second variation of the most
   // under-dosed accessory slots (capped at 3 sets each), plus extra sets via setsBonus below.
-  const extraN=circuit?(minutes>=90?2:minutes>=60?1:0):(minutes>=105?3:minutes>=90?2:minutes>=75?1:0);
+  const extraN=intro?0:circuit?(minutes>=90?2:minutes>=60?1:0):(minutes>=105?3:minutes>=90?2:minutes>=75?1:0);
   if(extraN){
     const names=new Set(pool.map(e=>String(e.name).toLowerCase())),extras=[],covEarly=rollingCoverage(u);
     for(const e of pool){
@@ -118,7 +158,7 @@ function budgetSessionWorkout(u,workout){
   }
   const traditionalCount=minutes<=10?2:minutes<=20?3:minutes<=30?4:pool.length;
   const circuitCount=minutes<=30?4:minutes<60?5:pool.length;
-  const count=Math.min(circuit?circuitCount:traditionalCount,pool.length);
+  const count=Math.min(circuit?circuitCount:traditionalCount,pool.length,intro?.total??Infinity);
   // Goal shifts where long-session volume goes: strength adds main-lift sets and trims accessory
   // sets; general fitness keeps slightly lower volume overall. Muscle is unchanged.
   const goal=typeof programGoal==='function'?programGoal(u):'muscle';
@@ -150,7 +190,8 @@ function budgetSessionWorkout(u,workout){
   const cov=rollingCoverage(u),isSmall=e=>Boolean(SMALL_GROUP_FLOORS[programCategory(e)]);
   // Full-body days keep their lower, press and pull main lifts together whenever the slot count allows.
   const fullBody=/^full/.test(String(u.program?.currentWorkoutKey||''));
-  const keep=anchors.slice(0,Math.max(1,Math.min(anchors.length,fullBody?count:count-(minutes<=10&&!circuit?1:0)-(anchors.length>=count?1:0))));
+  const rankedAnchors=fullBody&&count<3?shortFullBodyOrder(u,anchors):anchors;
+  const keep=rankedAnchors.slice(0,Math.max(1,Math.min(anchors.length,fullBody?count:count-(minutes<=10&&!circuit?1:0)-(anchors.length>=count?1:0))));
   const dropped=anchors.filter(e=>!keep.includes(e));
   const leftover=[...dropped,...protectedAccessories,...otherAccessories];
   const tie=(a,b)=>Number(protectedPullSlots.has(b._programSlot))-Number(protectedPullSlots.has(a._programSlot))||Number(specificity(b).some(m=>due.has(m)))-Number(specificity(a).some(m=>due.has(m)))||recentDose(a)-recentDose(b)||((a._position+exposure)%Math.max(1,pool.length))-((b._position+exposure)%Math.max(1,pool.length));
@@ -180,7 +221,9 @@ function budgetSessionWorkout(u,workout){
   /* Strength: the main lifts earn three working sets before any accessory is added. A main lift the
    * day keeps (full-body lower/press/pull) is admitted at the normal floor so a long first lift cannot
    * push the pull or press out of a short session; accessories must fit with every main lift at three. */
-  const strengthMain=goal==='strength'&&!circuit&&!light;
+  const strengthMain=goal==='strength'&&!circuit&&!light&&!intro?.youth;
+  const maxSets=e=>!intro?Infinity:light?1:e.priority===1?(strengthMain?3:intro.main):intro.accessory;
+  const totalFits=plan=>!intro||plan.reduce((sum,e)=>sum+e.sets,0)<=intro.total;
   const floorOf=(x,adding)=>Math.min(x._max,strengthMain&&x.priority===1&&!(fullBody&&keep.includes(adding))?3:floorSets);
   let selected=[];
   for(const e of candidates){
@@ -188,16 +231,16 @@ function budgetSessionWorkout(u,workout){
     // Short-session small accessories are micro-doses (max 2 sets); missed volume is not crammed into one day.
     const baseMax=Math.max(1,e.sets),microCap=!circuit&&minutes<=30&&isSmall(e)?2:Infinity;
     const strengthFloor=strengthMain&&e.priority===1?3:0;
-    const next=[...selected,{...e,sets:1,_max:Math.max(strengthFloor,Math.min(6,microCap,baseMax+setsBonus(e))),_rank:selected.length}];
+    const next=[...selected,{...e,sets:1,_max:Math.min(maxSets(e),Math.max(strengthFloor,Math.min(6,microCap,baseMax+setsBonus(e)))),_rank:selected.length}];
     // Upper/lower and full-body days list more movements; above 20 minutes each one must fit at two
     // working sets, otherwise it waits for a later session instead of becoming a one-set token.
     const fit=floorSets>1||strengthMain?next.map(x=>({...x,sets:floorOf(x,e)})):next;
-    if(!selected.length||sessionSeconds(u,fit)<=budget)selected=next;
+    if(!selected.length||(totalFits(fit)&&sessionSeconds(u,fit)<=budget))selected=next;
   }
   selected.sort((a,b)=>a._position-b._position);
   // Micro-dose: if time remains after the compounds' two-set floor, add one more under-dosed small
   // accessory at 1 set (max 2) rather than spending that time on a third set of an already-dosed lift.
-  if(!circuit&&count<pool.length){
+  if(!circuit&&!intro&&count<pool.length){
     const extras=leftover.filter(e=>isSmall(e)&&needOf(e)>=.2&&!selected.some(x=>x.name===e.name)).sort((a,b)=>needOf(b)-needOf(a)||tie(a,b));
     for(const e of extras){
       if(selected.length>=count+1)break;
@@ -209,22 +252,22 @@ function budgetSessionWorkout(u,workout){
   if(circuit){
     // Rounds are capped per station (main 5, accessory 4, core 3): eight rounds of every station piled
     // 16 sets onto one pattern. Unused time is reported honestly rather than filled with junk volume.
-    const maxRounds=Number(u.readiness?.energy||4)<=2?4:light?6:8,capOf=e=>Math.min(maxRounds,(e.priority===1?5:e.seedKey==='core'?3:4)-(light?1:0));
+    const maxRounds=Number(u.readiness?.energy||4)<=2?4:light?6:8,capOf=e=>Math.min(maxSets(e),maxRounds,(e.priority===1?5:e.seedKey==='core'?3:4)-(light?1:0));
     for(;;){
       const next=selected.map(e=>e.sets<capOf(e)?{...e,sets:e.sets+1}:e);
-      if(next.every((e,i)=>e.sets===selected[i].sets)||sessionSeconds(u,next)>budget)break;
+      if(next.every((e,i)=>e.sets===selected[i].sets)||!totalFits(next)||sessionSeconds(u,next)>budget)break;
       selected=next;
     }
     // Use the remaining budget for a final partial round.
-    for(const e of selected){if(e.sets>=capOf(e))continue;e.sets++;if(sessionSeconds(u,selected)>budget)e.sets--}
+    for(const e of selected){if(e.sets>=capOf(e))continue;e.sets++;if(!totalFits(selected)||sessionSeconds(u,selected)>budget)e.sets--}
   }else{
     // Per-session cap of 10 direct sets per movement category keeps long sessions sensible.
     const catSets=cat=>cat?selected.filter(x=>programCategory(x)===cat).reduce((n,x)=>n+x.sets,0):0;
     let grew=true;
     // Strength main lifts reach three working sets before any other lift grows.
-    if(strengthMain)while(grew){grew=false;for(const e of selected){if(e.priority!==1||e.sets>=Math.min(3,e._max))continue;e.sets++;if(sessionSeconds(u,selected)>budget)e.sets--;else grew=true}}
+    if(strengthMain)while(grew){grew=false;for(const e of selected){if(e.priority!==1||e.sets>=Math.min(3,e._max))continue;e.sets++;if(!totalFits(selected)||sessionSeconds(u,selected)>budget)e.sets--;else grew=true}}
     grew=true;
-    while(grew){grew=false;for(const e of selected){if(e.sets>=e._max||(programCategory(e)&&catSets(programCategory(e))>=10))continue;e.sets++;if(sessionSeconds(u,selected)>budget)e.sets--;else grew=true}}
+    while(grew){grew=false;for(const e of selected){if(e.sets>=e._max||(programCategory(e)&&catSets(programCategory(e))>=10))continue;e.sets++;if(!totalFits(selected)||sessionSeconds(u,selected)>budget)e.sets--;else grew=true}}
   }
   const result=selected.map(({_position,_max,_rank,...e})=>({...e,...(circuit?{_repPrescription:e._repPrescription||e.prescription}:{}),prescription:circuit?circuitPace(u).work+'s controlled work · '+e.sets+' rounds':String(e.prescription).replace(/^\d+\s*×/,e.sets+' ×')}));
   const ramps=rampSpec(u,result);

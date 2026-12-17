@@ -217,7 +217,7 @@
     let next=container.querySelector('.sc-next-set');
     if(!next){next=document.createElement('button');next.type='button';next.className='btn secondary sc-next-set';}
     if(next.parentNode!==picker)picker.append(next);
-    next.textContent='Next';
+    next.textContent=selected<rows.length-1?'Next set':index<workout.length-1?'Next lift':'Review';
     next.setAttribute('aria-label',selected<rows.length-1?'Next set':index<workout.length-1?'Next exercise':'Review workout');
     next.onclick=()=>{if(selected<rows.length-1){selectedSets.set(index,selected+1);apply();}else goTo(index+1,workout);};
   }
@@ -261,7 +261,8 @@
       cta?.classList.add('sc-hidden');
       const { planned } = progress(user, workout);
       const text = $('sessionStartText');
-      if (text) text.textContent = `${workout.length} exercises · ${planned} sets · tap setup to adjust`;
+      if (text) text.textContent = workout.length ? `First up · ${workout[0].name}` : 'Choose available equipment in your profile to get started.';
+      $('sessionBeginBtn').disabled=!workout.length;
       return;
     }
 
@@ -304,7 +305,7 @@
     if (prev) prev.disabled = index === 0;
     if (next) {
       const last = index + 1 >= workout.length;
-      next.textContent = last ? 'Review ›' : 'Next ›';
+      next.textContent = last ? 'Review ›' : 'Next lift ›';
       next.setAttribute('aria-label', last ? 'Review and finish workout' : `Next exercise: ${workout[index + 1]?.name || ''}`);
       next.classList.toggle('ready', current.complete >= current.sets);
     }

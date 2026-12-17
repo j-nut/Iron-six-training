@@ -4,9 +4,8 @@
  * and journal entry. Nothing could read one back, so the file was a dead end: you could save
  * your training history and then had no way to put it into an account.
  *
- * This is the other half. It deliberately mirrors cloud-sync's guest import rather than
- * inventing a second path: every imported profile is added as a NEW profile owned by whoever is
- * signed in, never merged over an existing one and never deleting anything. The journal is
+ * Restore as new keeps lifters separate. Merge copies completed sessions from
+ * one selected source profile into one selected destination. The journal is
  * rebuilt from each profile's own history by IronSixJournal.migrateUser, which is the same
  * routine that already backfills sessions logged before the journal existed.
  *
@@ -43,6 +42,14 @@
     const users = source.users.filter(u => u && typeof u === 'object' && String(u.name || '').trim());
     if (!users.length) throw Error('That backup contains no training profiles.');
     if (users.length > MAX_PROFILES) throw Error(`That backup contains ${users.length} profiles, which is more than Iron Six will import at once.`);
+    for (const u of users) {
+      if (u.history != null && (!Array.isArray(u.history) || u.history.some(h =>
+        !h || typeof h !== 'object' || (h.details != null && (!Array.isArray(h.details) ||
+          h.details.some(d => !d || typeof d !== 'object' || (d.sets != null &&
+            (!Array.isArray(d.sets) || d.sets.some(s => !s || typeof s !== 'object'))))))))) {
+        throw Error('A workout in this backup is unreadable. No profiles were imported.');
+      }
+    }
     return { users, exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : null };
   }
 
@@ -64,15 +71,19 @@
   // exactly as it is. Filling a gap is recoverable; overwriting a session someone has been
   // training against is not, so the profile in active use always wins a collision.
   function mergeInto(target, sources) {
+    if (sources.length !== 1) throw Error('Select one backup profile to merge.');
     target.history = target.history || [];
     const existing = new Set(target.history.map(sessionKey).filter(Boolean));
+    // Migration assigns IDs to legacy sessions. Keep recognizing their original timestamps.
+    const timestamps = new Set(target.history.map(h => Number(h.ts)).filter(t => t > 0));
     let addedSessions = 0, keptOnCollision = 0;
     for (const source of sources) {
       for (const session of source.history || []) {
         const key = sessionKey(session);
         if (!key) continue;
-        if (existing.has(key)) { keptOnCollision++; continue; }
+        if (existing.has(key) || (!session.sessionId && timestamps.has(Number(session.ts)))) { keptOnCollision++; continue; }
         existing.add(key);
+        if (Number(session.ts) > 0) timestamps.add(Number(session.ts));
         target.history.push(JSON.parse(JSON.stringify(session)));
         addedSessions++;
       }
@@ -88,7 +99,9 @@
     const target = data.users.find(u => u.id === wanted);
     if (!target) throw Error('Choose which profile to merge the backup into.');
     const before = (target.history || []).length;
-    const { addedSessions, keptOnCollision } = mergeInto(target, backup.users);
+    const index = options?.sourceIndex ?? (backup.users.length === 1 ? 0 : null);
+    if (!Number.isInteger(index) || !backup.users[index]) throw Error('Select one backup profile to merge.');
+    const { addedSessions, keptOnCollision } = mergeInto(target, [backup.users[index]]);
     if (!addedSessions) {
       say('Nothing new to add \u2014 ' + target.name + ' already has every session in that backup.');
       return { added: 0, merged: true, addedSessions: 0, keptOnCollision, target: target.id };
@@ -130,6 +143,10 @@
       data.users.push(user);
       addedIds.push(user.id);
       window.IronSixJournal?.migrateUser(user);
+      // An unfinished session is recoverable in History, never active by default.
+      if (source.workoutDraft?.plan?.length && Object.keys(source.today || {}).length) {
+        window.IronSixJournal?.importDraft?.(user, source.workoutDraft, source.today);
+      }
       added++;
     }
     if (!added) { say('Those profiles were already imported from this backup.'); return { added, skipped }; }
@@ -148,6 +165,7 @@
   // than guessing: the first keeps two histories side by side, the second makes one.
   function chooseMode(text) {
     const backup = readBackup(text);
+    const multiple = backup.users.length > 1;
     const existing = data.users.map(u => ({ id: u.id, name: u.name, sessions: (u.history || []).length }));
     const modal = document.createElement('div');
     modal.className = 'modal-backdrop show';
@@ -156,13 +174,16 @@
     modal.setAttribute('aria-modal', 'true');
     modal.innerHTML = '<div class="modal"><h3>Restore backup</h3>'
       + '<p>This file holds ' + esc(summarise(backup.users)) + '.</p>'
+      + '<div class="setting"><label for="restoreSource">Import completed sessions from</label>'
+      + '<select id="restoreSource">' + (multiple ? '<option value="">Choose one backup profile</option>' : '')
+      + backup.users.map((u, i) => '<option value="' + i + '">' + esc(u.name) + ' · ' + (u.history || []).length + ' sessions</option>').join('') + '</select></div>'
       + '<div class="setting"><label for="restoreTarget">Merge into an existing profile</label>'
       + '<select id="restoreTarget">' + existing.map(u => '<option value="' + esc(u.id) + '">' + esc(u.name) + ' \u00b7 ' + u.sessions + ' session' + (u.sessions === 1 ? '' : 's') + '</option>').join('') + '</select>'
-      + '<div class="helper" style="margin-top:7px">Adds only the sessions that profile is missing. A date it already has is kept exactly as it is.</div></div>'
+      + '<div class="helper" style="margin-top:7px">Choose the same lifter in both lists. Only missing sessions will be added.</div></div>'
       + '<div class="cta"><button class="btn primary" id="restoreMerge" type="button">Merge</button></div>'
       + '<div class="setting" style="margin-top:6px"><label>Or keep them separate</label>'
-      + '<div class="helper">Adds the backup as its own profile, leaving everything here untouched.</div></div>'
-      + '<div class="cta"><button class="btn secondary" id="restoreAsNew" type="button">Add as new profile</button>'
+      + '<div class="helper">Import each lifter separately. Unfinished workouts with a saved plan are available in History.</div></div>'
+      + '<div class="cta"><button class="btn secondary" id="restoreAsNew" type="button">Add all as separate profiles</button>'
       + '<button class="btn secondary" id="restoreCancel" type="button">Cancel</button></div></div>';
     document.body.appendChild(modal);
     const close = () => modal.remove();
@@ -174,7 +195,17 @@
     modal.querySelector('#restoreCancel').addEventListener('click', close);
     modal.addEventListener('click', event => { if (event.target === modal) close(); });
     modal.querySelector('#restoreAsNew').addEventListener('click', () => run({ mode: 'new' }));
-    modal.querySelector('#restoreMerge').addEventListener('click', () => run({ mode: 'merge', targetId: modal.querySelector('#restoreTarget').value }));
+    const from = modal.querySelector('#restoreSource'), to = modal.querySelector('#restoreTarget');
+    const merge = modal.querySelector('#restoreMerge');
+    if (data.users.some(u => u.id === data.activeUserId)) to.value = data.activeUserId;
+    merge.disabled = !from.value;
+    from.addEventListener('change', () => { merge.disabled = !from.value; });
+    merge.addEventListener('click', () => {
+      if (!from.value) return;
+      const sourceIndex = Number(from.value), target = existing.find(u => u.id === to.value);
+      if (!target || !confirm('Add missing sessions from ' + backup.users[sourceIndex].name + ' to ' + target.name + '?')) return;
+      run({ mode: 'merge', targetId: target.id, sourceIndex });
+    });
     return modal;
   }
 

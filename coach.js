@@ -145,7 +145,7 @@
     const u = activeUser();
     const workout = finalWorkout(u);
     const allowedSwaps = workout.map((e,i) => ({ targetIndex:i, targetName:e.name, targetBase:e.base, replacements:availableOptions(u,e).map(o=>o.name) })).filter(x=>x.replacements.length);
-    const today = Object.entries(u.today || {}).map(([key,s]) => ({ key, weight:s.weight, reps:s.reps, rir:s.rir, done:!!s.done })).filter(x=>x.weight||x.reps||x.done).slice(-30);
+    const today = Object.entries(u.today || {}).map(([key,s]) => ({ key, weight:s.weight, reps:s.reps, rir:s.rir, feedback:s.feedback, done:!!s.done })).filter(x=>x.weight||x.reps||x.done).slice(-30);
     return {
       profile:{ name:u.name, bodyWeight:u.weight, age:u.age, heightIn:u.heightIn, trainingLevel:u.trainingLevel, equipment:window.IronSixDifficulty?.effectiveFor(u)==='bodyweight'?[]:[...EQUIPMENT.filter(([k])=>has(u,k)).map(([,label])=>label),...(u.customEquipment||[])], capacities:u.capacities, workoutMinutes:u.workoutMinutes,workoutDifficulty:window.IronSixDifficulty?.effectiveFor(u)||'balanced' },
       equipmentCoverage:equipmentCoverage(u),
@@ -165,13 +165,19 @@
   const pendingRequests=new Map();
   function requestKey(u){return `${window.ironSixAccountScope||'guest'}:${u.id}`}
   function actionContext(u){return JSON.stringify({id:u.id,key:u.program?.currentWorkoutKey,exposures:u.program?.exposures,session:u.workoutDraft?.sessionId||u.workoutDraft?.id,minutes:u.workoutMinutes,mode:u.trainingMode,difficulty:window.IronSixDifficulty?.effectiveFor(u)||'balanced',workout:finalWorkout(u).map(e=>({name:e.name,base:e.base,sets:e.sets,prescription:e.prescription}))})}
+  function activeSafety(user){
+    const latest=user.coachMessages?.at(-1);
+    if(latest?.safety && latest.session===(user.workoutDraft?.id||user.program?.currentWorkoutKey) &&
+       new Date(latest.ts).toDateString()===new Date().toDateString())return latest;
+    return null;
+  }
   function renderMessages() {
     const chat=document.getElementById('coachChat'), arr=messages();
     const pending=pendingRequests.has(requestKey(activeUser()));
     document.querySelector('.coach-send').disabled=pending;
     document.getElementById('coachStatus').textContent=pending?'Coach is thinking…':'';
     const latest=[...arr].reverse().find(m=>Array.isArray(m.followUps)&&m.followUps.length);
-    renderFollowUps(latest?.followUps||['Explain my suggested weights','Help me plan my next workout']);
+    renderFollowUps(activeSafety(activeUser())?[]:latest?.followUps||['Explain my suggested weights','Help me plan my next workout']);
     if(!arr.length){chat.innerHTML='<div class="coach-msg assistant">I can see today’s workout and your profile. Ask me to explain a suggested weight, swap an exercise, build warm-up sets, check your progress, or find a demo video.</div>';return;}
     chat.innerHTML='';
     arr.slice(-20).forEach(m=>chat.appendChild(renderMessage(m)));
@@ -188,7 +194,7 @@
     }
     (m.videos||[]).forEach(v=>box.appendChild(renderVideo(v)));
     const text=document.createElement('div');text.textContent=m.text||'';box.appendChild(text);
-    (m.actions||[]).forEach(a=>{const wrap=document.createElement('div');wrap.className='coach-action';const p=document.createElement('p');p.textContent=a.reason||actionLabel(a);const btn=document.createElement('button');btn.type='button';btn.className='btn secondary';btn.textContent=`Apply: ${actionLabel(a)}`;btn.addEventListener('click',()=>applyAction(a,btn,m.actionContext));wrap.append(p,btn);box.appendChild(wrap)});
+    (activeSafety(activeUser())?[]:m.actions||[]).forEach(a=>{const wrap=document.createElement('div');wrap.className='coach-action';const p=document.createElement('p');p.textContent=a.reason||actionLabel(a);const btn=document.createElement('button');btn.type='button';btn.className='btn secondary';btn.textContent=`Apply: ${actionLabel(a)}`;btn.addEventListener('click',()=>applyAction(a,btn,m.actionContext));wrap.append(p,btn);box.appendChild(wrap)});
     if(m.model){const meta=document.createElement('span');meta.className='meta';meta.textContent=m.model;box.appendChild(meta)}
     return box;
   }
@@ -197,7 +203,7 @@
 
   function applyAction(a,btn,context){
     const u=activeUser();
-    if(!context||context!==actionContext(u)){toast('This suggestion belongs to an earlier workout. Ask Coach for an updated recommendation.');return;}
+    if(activeSafety(u)||!context||context!==actionContext(u)){toast('This suggestion belongs to an earlier workout. Ask Coach for an updated recommendation.');return;}
     if(a.type==='set_duration'){
       const n=Number(a.minutes);if(!Number.isFinite(n)||n<10||n>120)return;setWorkoutMinutes(n);if(u.workoutMinutes===Math.round(n)){btn.disabled=true;btn.textContent='Applied'}return;
     }
@@ -216,6 +222,16 @@
     const input=document.getElementById('coachInput'),status=document.getElementById('coachStatus');
     const message=String(prompt||input.value||'').trim();if(!message)return;
     const user=activeUser(),scope=window.ironSixAccountScope,key=requestKey(user);
+    // Resolve safety questions locally, even if the connection or a previous reply has stalled.
+    const prior=activeSafety(user),safety=window.IronSixCoachSafety?.({message,context:{today:user.today}});
+    const hold=prior?.safety==='urgent'?prior:safety||prior;
+    if(hold){
+      pendingRequests.delete(key);
+      const arr=messages();
+      arr.push({role:'user',text:message,ts:Date.now()},{role:'assistant',text:hold.reply||hold.text,
+        model:hold.model,safety:hold.safety,session:user.workoutDraft?.id||user.program?.currentWorkoutKey,ts:Date.now()});
+      uTrim(arr);saveData();renderMessages();input.value='';return;
+    }
     if(pendingRequests.has(key))return;
     const request={},context=coachContext(),fingerprint=actionContext(user),arr=messages();
     pendingRequests.set(key,request);
@@ -231,9 +247,9 @@
           const out=await r.json();if(!r.ok)throw new Error(out.error||'Coach request failed');return out;})(),
         new Promise((_,reject)=>{timeout=setTimeout(()=>{controller.abort();reject(new Error('Coach request timed out'))},30000)})
       ]);
-      if(!valid())return;
+      if(!valid()||pendingRequests.get(key)!==request)return;
       arr.push({role:'assistant',text:out.reply||'No response.',actions:Array.isArray(out.actions)?out.actions:[],actionContext:fingerprint,videos:Array.isArray(out.videos)?out.videos:[],followUps:Array.isArray(out.followUps)?out.followUps:[],model:out.model,ts:Date.now()});uTrim(arr);saveData();
-    }catch(err){if(valid()){arr.push({role:'assistant',text:`Coach is unavailable: ${err.message}. Please try again.`,ts:Date.now()});uTrim(arr);saveData()}}
+    }catch(err){if(valid()&&pendingRequests.get(key)===request){arr.push({role:'assistant',text:`Coach is unavailable: ${err.message}. Please try again.`,ts:Date.now()});uTrim(arr);saveData()}}
     finally{clearTimeout(timeout);if(pendingRequests.get(key)===request)pendingRequests.delete(key);if(visible()){renderMessages();status.textContent='';if(!window.__ironSixAutoAsk&&document.getElementById('coach')?.classList.contains('active'))input.focus()}window.__ironSixAutoAsk=false}
   }
 
@@ -245,6 +261,7 @@
   function showExerciseGuide(exercise){
     const api=window.IronSixExerciseGuide;
     if(!api||!exercise||!document.getElementById('coachChat')||typeof activeUser!=='function')return false;
+    if(activeSafety(activeUser())){renderMessages();return true;}
     const guide=api.guideFor(exercise),arr=messages();
     const info={name:exercise.name,prescription:exercise.prescription||'',base:exercise.base||null,seedKey:exercise.seedKey||null};
     const message={role:'assistant',kind:'guide',exercise:info,

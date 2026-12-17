@@ -77,7 +77,24 @@
     return !!document.querySelector('#cloudModal.show, #newUserModal.show, #restoreChooser, .modal-backdrop.show:not(#onboardingWizard), #poseSheet.show');
   }
 
+  // The shell renders sample settings before the guest or account profile is ready.
+  // Keep those targets out of the focus order and off screen during this short wait.
+  function pendingProfile(waiting) {
+    if (waiting) {
+      for (const panel of document.querySelectorAll('#today:not([inert]), #plan:not([inert])')) {
+        panel.setAttribute('inert', '');
+        panel.setAttribute('data-ob-pending', '');
+      }
+    } else {
+      for (const panel of document.querySelectorAll('[data-ob-pending]')) {
+        panel.removeAttribute('inert');
+        panel.removeAttribute('data-ob-pending');
+      }
+    }
+  }
+
   function snooze(id) {
+    if (activeUser()?.id === id) pendingProfile(false);
     snoozed.add(id);
     try { sessionStorage.setItem(SNOOZE_KEY, JSON.stringify([...snoozed])); } catch (_) { }
   }
@@ -94,6 +111,7 @@
     }
     const u = activeUser();
     if (!u || busy) return false;
+    pendingProfile(false);
     if (snoozed.has(u.id)) return false;
     if (!S().needsWizard(u)) return false;
     if (otherModalOpen()) return false;
@@ -105,8 +123,8 @@
     if (S().isFresh(u) && !u.onboardingDraft && !(options && options.immediate)) {
       if (!firstSeen) firstSeen = Date.now();
       const waited = Date.now() - firstSeen;
-      if (waited < settleMs) return false;
-      if (window.ironSixAccountScope && !signedIn() && waited < settleMs + 5000) return false;
+      const wait = settleMs + (window.ironSixAccountScope && !signedIn() ? 5000 : 0);
+      if (waited < wait) { pendingProfile(true); return false; }
     }
     start(u);
     return true;
@@ -124,6 +142,7 @@
   }
 
   function start(u) {
+    pendingProfile(false);
     const schema = S();
     const saved = u.onboardingDraft && Array.isArray(u.onboardingDraft.steps) ? u.onboardingDraft : null;
     const draft = saved || {
@@ -139,6 +158,7 @@
   }
 
   function teardown() {
+    pendingProfile(false);
     if (root) root.remove();
     root = null; ctx = null;
     document.documentElement.classList.remove('ob-open');
@@ -156,67 +176,96 @@
     style.id = 'onboardingStyles';
     style.textContent = `
       html.ob-open{overflow:hidden}
+      [data-ob-pending]>*{display:none!important}
+      [data-ob-pending]::before{content:"Loading your profile…";display:block;margin:14vh auto;text-align:center;color:var(--muted)}
       #onboardingWizard{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;background:var(--bg,#0b0c0f);color:var(--text,#f7f8fa);height:100%;height:100dvh;font-family:inherit}
       #onboardingWizard *{box-sizing:border-box}
       .ob-head{flex:none;padding:calc(10px + var(--app-safe-top,0px)) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px))}
       .ob-head-inner,.ob-body-inner,.ob-foot-inner{width:100%;max-width:560px;margin:0 auto}
       .ob-bar{display:flex;align-items:center;gap:10px;min-height:44px}
-      .ob-back{min-width:44px;min-height:44px;border:1px solid #435466;background:#1a2633;color:#e9eff7;border-radius:12px;font-size:20px;line-height:1;cursor:pointer}
+      .ob-back{min-width:44px;min-height:44px;border:1px solid var(--line,#474e40);background:var(--surface2,#292e24);color:var(--text,#f6f8fd);border-radius:12px;font-size:20px;line-height:1;cursor:pointer}
       .ob-back[hidden]{display:none}
       .ob-count{flex:1;font-size:12px;font-weight:760;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#a4aab8)}
-      .ob-track{height:4px;border-radius:4px;background:#2b3947;overflow:hidden;margin-top:6px}
-      .ob-fill{display:block;height:100%;background:var(--accent,#2ee580);width:0}
+      .ob-track{height:4px;border-radius:4px;background:var(--line,#474e40);overflow:hidden;margin-top:6px}
+      .ob-fill{display:block;height:100%;background:var(--accent,#c6f54b);width:0}
       .ob-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px))}
-      .ob-title{margin:6px 0 8px;font-size:clamp(23px,6.4vw,30px);line-height:1.15;font-weight:830;letter-spacing:-.04em;outline:none;text-wrap:balance}
+      .ob-title{margin:6px 0 8px;font:italic 700 clamp(32px,8.9vw,44px)/1.04 'IX Display',sans-serif;letter-spacing:.005em;text-transform:uppercase;outline:none;text-wrap:balance}
       .ob-lead{margin:0 0 18px;font-size:15px;line-height:1.55;color:var(--muted,#a4aab8)}
-      .ob-tag{display:inline-block;margin-bottom:6px;padding:3px 9px;border-radius:99px;border:1px solid #435466;font-size:11px;font-weight:760;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#a4aab8)}
+      .ob-tag{display:inline-block;margin-bottom:6px;padding:3px 9px;border-radius:99px;border:1px solid var(--line,#474e40);font-size:11px;font-weight:760;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#a4aab8)}
       .ob-field{display:block;margin:0 0 14px}
       .ob-field>span,.ob-group>legend{display:block;margin:0 0 6px;font-size:13.5px;font-weight:720;color:var(--text,#f7f8fa)}
       .ob-field small{display:block;margin-top:5px;font-size:12px;line-height:1.45;color:var(--muted,#a4aab8)}
-      .ob-field input[type=text],.ob-field input[type=number],.ob-field select,.ob-notes{width:100%;min-height:50px;padding:10px 14px;font-size:16px;color:var(--text,#f7f8fa);background:#192633;border:1px solid #3c4c5b;border-radius:12px}
+      .ob-field input[type=text],.ob-field input[type=number],.ob-field select,.ob-notes{width:100%;min-height:50px;padding:10px 14px;font-size:16px;color:var(--text,#f7f8fa);background:var(--surface,#1d201a);border:1px solid var(--line,#474e40);border-radius:12px}
       .ob-row{display:flex;gap:10px}.ob-row>*{flex:1 1 0;min-width:0}
       .ob-group{border:0;margin:0 0 16px;padding:0;min-width:0}
       .ob-cards{display:grid;gap:10px}
       .ob-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:10px}
       .ob-card,.ob-chip,.ob-check{position:relative;display:block;cursor:pointer}
       .ob-card input,.ob-chip input,.ob-check input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
-      .ob-card-body,.ob-chip-body,.ob-check-body{display:block;border:1px solid #3c4c5b;background:#192633;border-radius:14px;padding:14px 15px;min-height:52px}
+      .ob-card-body,.ob-chip-body,.ob-check-body{display:block;border:1px solid var(--line,#474e40);background:var(--surface,#1d201a);border-radius:14px;padding:14px 15px;min-height:52px}
       .ob-card-body strong{display:block;font-size:15px;font-weight:780}
       .ob-card-body span{display:block;margin-top:3px;font-size:13px;line-height:1.45;color:var(--muted,#a4aab8)}
       .ob-chip-body{padding:12px 6px;text-align:center;font-weight:760;font-size:15px}
       .ob-check-body{display:flex;gap:12px;align-items:flex-start;padding-left:48px;position:relative}
-      .ob-check-body::before{content:"";position:absolute;left:15px;top:16px;width:20px;height:20px;border-radius:6px;border:2px solid #6d7f92;background:transparent}
-      .ob-check input:checked+.ob-check-body::before{background:var(--accent,#2ee580);border-color:var(--accent,#2ee580);box-shadow:inset 0 0 0 3px #081017}
+      .ob-check-body::before{content:"";position:absolute;left:15px;top:16px;width:20px;height:20px;border-radius:6px;border:2px solid var(--muted,#c4d1b3);background:transparent}
+      .ob-check input:checked+.ob-check-body::before{background:var(--accent,#c6f54b);border-color:var(--accent,#c6f54b);box-shadow:inset 0 0 0 3px #121509}
       .ob-check-body strong{display:block;font-size:15px;font-weight:760}
       .ob-check-body span{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:var(--muted,#a4aab8)}
-      .ob-card input:checked+.ob-card-body,.ob-chip input:checked+.ob-chip-body,.ob-check input:checked+.ob-check-body{border-color:var(--accent,#2ee580);background:rgba(var(--accent-rgb,46,229,128),.12)}
-      .ob-card input:focus-visible+.ob-card-body,.ob-chip input:focus-visible+.ob-chip-body,.ob-check input:focus-visible+.ob-check-body,.ob-btn:focus-visible,.ob-back:focus-visible,.ob-link:focus-visible,.ob-field :is(input,select):focus-visible,.ob-notes:focus-visible,.ob-edit:focus-visible{outline:3px solid var(--accent,#2ee580);outline-offset:2px}
-      .ob-sub{margin:10px 0 0;padding:14px;border:1px solid #334455;border-radius:14px;background:#141d28}
+      .ob-card input:checked+.ob-card-body,.ob-chip input:checked+.ob-chip-body,.ob-check input:checked+.ob-check-body{border-color:var(--accent,#c6f54b);background:rgba(var(--accent-rgb,198,245,75),.12)}
+      .ob-card input:focus-visible+.ob-card-body,.ob-chip input:focus-visible+.ob-chip-body,.ob-check input:focus-visible+.ob-check-body,.ob-btn:focus-visible,.ob-back:focus-visible,.ob-link:focus-visible,.ob-field :is(input,select):focus-visible,.ob-notes:focus-visible,.ob-edit:focus-visible{outline:3px solid var(--accent,#c6f54b);outline-offset:2px}
+      .ob-sub{margin:10px 0 0;padding:14px;border:1px solid var(--line,#474e40);border-radius:14px;background:var(--surface,#1d201a)}
       .ob-sub[hidden]{display:none}
-      .ob-lift{margin:0 0 14px;padding:12px;border:1px solid #334455;border-radius:14px;background:#141d28}
+      .ob-lift{margin:0 0 14px;padding:12px;border:1px solid var(--line,#474e40);border-radius:14px;background:var(--surface,#1d201a)}
       .ob-lift legend{padding:0 4px;font-weight:760;font-size:14px}
       .ob-lift-inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
       .ob-lift-inputs label{display:block}.ob-lift-inputs label>span{display:block;font-size:12px;color:var(--muted,#a4aab8);margin-bottom:3px}
-      .ob-lift-inputs select,.ob-lift-inputs input[type=number]{width:100%;min-height:48px;padding:8px 12px;font-size:16px;color:var(--text,#f7f8fa);background:#192633;border:1px solid #3c4c5b;border-radius:12px}
+      .ob-lift-inputs select,.ob-lift-inputs input[type=number]{width:100%;min-height:48px;padding:8px 12px;font-size:16px;color:var(--text,#f7f8fa);background:var(--surface,#1d201a);border:1px solid var(--line,#474e40);border-radius:12px}
       .ob-lift-inputs .ob-wide{grid-column:1/-1}
       .ob-unsure{display:flex;align-items:center;gap:10px;margin-top:10px;min-height:44px;font-size:14px}
-      .ob-unsure input{width:22px;height:22px;accent-color:var(--accent,#2ee580)}
-      .ob-note{margin:14px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #435466;background:#141d28;font-size:13.5px;line-height:1.5;color:#c9d3de}
+      .ob-unsure input{width:22px;height:22px;accent-color:var(--accent,#c6f54b)}
+      .ob-note{margin:14px 0 0;padding:12px 14px;border-radius:12px;border:1px solid var(--line,#474e40);background:var(--surface,#1d201a);font-size:13.5px;line-height:1.5;color:var(--muted,#c4d1b3)}
       .ob-error{margin:12px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #a24b4b;background:#2a1717;color:#ffd0d0;font-size:14px;line-height:1.45}
       .ob-error:empty,.ob-live:empty{display:none}
-      .ob-live{margin:12px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #435466;background:#141d28;color:#d6dee8;font-size:14px;line-height:1.5}
-      .ob-split{margin:12px 0 0;font-size:14px;line-height:1.5;color:#c9d3de;min-height:1.5em}
+      .ob-live{margin:12px 0 0;padding:12px 14px;border-radius:12px;border:1px solid var(--line,#474e40);background:var(--surface,#1d201a);color:#d6dee8;font-size:14px;line-height:1.5}
+      .ob-split{margin:12px 0 0;font-size:14px;line-height:1.5;color:var(--muted,#c4d1b3);min-height:1.5em}
       .ob-review{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px}
-      .ob-review li{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #334455;border-radius:14px;background:#141d28}
+      .ob-review li{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line,#474e40);border-radius:14px;background:var(--surface,#1d201a)}
       .ob-review .ob-what{flex:1;min-width:0}.ob-review .ob-what b{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#a4aab8);font-weight:760}
       .ob-review .ob-what span{display:block;margin-top:2px;font-size:15px;overflow-wrap:anywhere}
-      .ob-edit{flex:none;min-height:44px;min-width:60px;padding:0 14px;border-radius:11px;border:1px solid #435466;background:#1a2633;color:#e9eff7;font-size:13px;font-weight:720;cursor:pointer}
-      .ob-first{margin:0 0 16px;padding:16px;border-radius:16px;border:1px solid rgba(var(--accent-rgb,46,229,128),.4);background:linear-gradient(135deg,rgba(var(--accent-rgb,46,229,128),.14),rgba(var(--accent-rgb,46,229,128),.04));font-size:17px;font-weight:790;line-height:1.35}
-      .ob-first small{display:block;margin-top:5px;font-size:13px;font-weight:500;color:#c9d3de}
-      .ob-foot{flex:none;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + var(--app-safe-bottom,0px)) max(16px,env(safe-area-inset-left,0px));border-top:1px solid #243140;background:var(--bg,#0b0c0f)}
+      .ob-edit{flex:none;min-height:44px;min-width:60px;padding:0 14px;border-radius:11px;border:1px solid var(--line,#474e40);background:var(--surface2,#292e24);color:var(--text,#f6f8fd);font-size:13px;font-weight:720;cursor:pointer}
+      .ob-first{margin:0 0 16px;padding:16px;border-radius:16px;border:1px solid rgba(var(--accent-rgb,198,245,75),.4);background:linear-gradient(135deg,rgba(var(--accent-rgb,198,245,75),.14),rgba(var(--accent-rgb,198,245,75),.04));font-size:17px;font-weight:790;line-height:1.35}
+      .ob-first small{display:block;margin-top:5px;font-size:13px;font-weight:500;color:var(--muted,#c4d1b3)}
+      .ob-foot{flex:none;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + var(--app-safe-bottom,0px)) max(16px,env(safe-area-inset-left,0px));border-top:1px solid var(--line,#474e40);background:var(--bg,#0b0c0f)}
       .ob-foot-inner{display:grid;gap:8px}
-      .ob-btn{min-height:54px;padding:0 18px;border-radius:13px;border:1px solid #435466;background:#1a2633;color:#e9eff7;font-size:15px;font-weight:780;cursor:pointer;width:100%}
-      .ob-btn.primary{border-color:rgba(255,255,255,.14);background:linear-gradient(135deg,var(--accent,#2ee580),rgba(var(--accent-rgb,46,229,128),.8));color:#081017}
+      .ob-btn{min-height:54px;padding:0 18px;border-radius:13px;border:1px solid var(--line,#474e40);background:var(--surface2,#292e24);color:var(--text,#f6f8fd);font-size:15px;font-weight:780;cursor:pointer;width:100%}
+      #onboardingWizard .ob-btn.primary{border-color:transparent;background:var(--accent,#c6f54b);color:#121509;font:italic 700 22px/1.2 'IX Display',sans-serif;text-transform:uppercase;letter-spacing:.02em}
+      .ob-bar .ix-brand-lockup{margin-left:auto}
+      .ob-bar .ob-count{color:var(--accent)}
+      .ob-card-body{position:relative;padding-right:46px}
+      .ob-card-body::after{content:"";position:absolute;right:16px;top:calc(50% - 9px);width:16px;height:16px;border:1px solid var(--muted);border-radius:50%}
+      .ob-card input:checked+.ob-card-body::after{background:var(--accent);border-color:var(--accent);box-shadow:inset 0 0 0 4px var(--bg)}
+      .ob-card-body,.ob-chip-body,.ob-check-body,.ob-btn,.ob-first,.ob-sub,.ob-lift{border-radius:4px 14px}
+      .ob-check-body>span{margin:0}
+      .ob-intro{list-style:none;padding:0;margin:24px 0 0}
+      .ob-intro li{display:flex;gap:18px;border-top:1px solid var(--line);padding:18px 0;align-items:center}
+      .ob-intro b{font:600 32px/1 'IX Numbers',sans-serif;color:var(--accent)}
+      .ob-intro strong{display:block;color:var(--text);font-size:16px;margin-bottom:3px}
+      .ob-intro span{font-size:14px;line-height:1.45;color:var(--muted)}
+      .ob-body-inner{padding-top:clamp(8px,2vh,24px)}
+      .ob-lead{overflow-wrap:anywhere}
+      .ob-review{gap:0}.ob-review li{padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
+      #onboardingWizard[data-step="intro"] .ob-track{visibility:hidden}
+      #onboardingWizard[data-step="intro"] .ob-title{font-size:clamp(42px,12vw,62px)}
+      #onboardingWizard[data-step="days"] .ob-chips{grid-template-columns:repeat(5,1fr)}
+      #onboardingWizard[data-step="limits"] .ob-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+      #onboardingWizard[data-step="equipment"] .ob-group>.ob-cards:has([data-ob-equip]){grid-template-columns:repeat(2,minmax(0,1fr))}
+      .ob-check-body{overflow-wrap:anywhere}
+      .ob-check:has(#obNoEquip){grid-column:1/-1}
+      .ob-check-body{height:100%;padding:14px 10px 14px 41px}
+      .ob-check-body::before{left:11px;width:17px;height:17px}
+      @media(max-width:355px){#onboardingWizard[data-step] .ob-group>.ob-cards{grid-template-columns:1fr}.ob-bar .ix-brand-name{font-size:20px}}
+      @media(min-width:720px){.ob-foot{padding-bottom:calc(32px + var(--app-safe-bottom,0px))}.ob-head{padding-top:32px}}
+
       .ob-btn[disabled]{opacity:.55;cursor:default}
       .ob-link{min-height:46px;border:0;background:none;color:var(--muted,#a4aab8);font-size:14px;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
       .ob-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -237,7 +286,7 @@
     root.setAttribute('aria-labelledby', 'obTitle');
     root.innerHTML = `
       <div class="ob-head"><div class="ob-head-inner">
-        <div class="ob-bar"><button type="button" class="ob-back" id="obBack" aria-label="Back" hidden>&#8592;</button><div class="ob-count" id="obCount"></div></div>
+        <div class="ob-bar"><button type="button" class="ob-back" id="obBack" aria-label="Back" hidden>&#8592;</button><div class="ob-count" id="obCount"></div><div class="ix-brand-lockup" aria-label="Iron Six"><span class="ix-brand-emblem" aria-hidden="true">VI</span><span class="ix-brand-name">IRON SIX</span></div></div>
         <div class="ob-track" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="obProgress"><span class="ob-fill" id="obFill"></span></div>
       </div></div>
       <form class="ob-form" id="obForm" novalidate style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0">
@@ -308,7 +357,7 @@
   const STEPS = {
     name: {
       title: 'What should we call you?',
-      lead: 'This names your profile.',
+      lead: 'A first name or nickname works.',
       render: u => `<label class="ob-field"><span>Name</span><input id="obName" type="text" maxlength="30" autocomplete="nickname" value="${esc(u.name === 'My profile' ? '' : u.name)}" aria-required="true"></label>`,
       read: () => {
         const name = val('obName');
@@ -325,8 +374,8 @@
         return `<label class="ob-field"><span>Body weight (lb)</span><input id="obWeight" type="number" inputmode="decimal" min="50" max="600" value="${esc(weight)}" aria-required="true"></label>`
           + `<label class="ob-field"><span>Age</span><input id="obAge" type="number" inputmode="numeric" min="13" max="100" value="${esc(u.age || '')}" aria-required="true"></label>`
           + `<div class="ob-field"><span id="obHeightLabel">Height</span><div class="ob-row" role="group" aria-labelledby="obHeightLabel">`
-          + `<label><span class="ob-sr">Feet</span><input id="obFeet" type="number" inputmode="numeric" min="4" max="7" placeholder="ft" value="${esc(ft)}" style="width:100%;min-height:50px;padding:10px 14px;font-size:16px;color:inherit;background:#192633;border:1px solid #3c4c5b;border-radius:12px"></label>`
-          + `<label><span class="ob-sr">Inches</span><input id="obInches" type="number" inputmode="numeric" min="0" max="11" placeholder="in" value="${esc(inch)}" style="width:100%;min-height:50px;padding:10px 14px;font-size:16px;color:inherit;background:#192633;border:1px solid #3c4c5b;border-radius:12px"></label></div></div>`;
+          + `<label><span class="ob-sr">Feet</span><input id="obFeet" type="number" inputmode="numeric" min="4" max="7" placeholder="ft" value="${esc(ft)}" style="width:100%;min-height:50px;padding:10px 14px;font-size:16px;color:inherit;background:var(--surface,#1d201a);border:1px solid var(--line,#474e40);border-radius:12px"></label>`
+          + `<label><span class="ob-sr">Inches</span><input id="obInches" type="number" inputmode="numeric" min="0" max="11" placeholder="in" value="${esc(inch)}" style="width:100%;min-height:50px;padding:10px 14px;font-size:16px;color:inherit;background:var(--surface,#1d201a);border:1px solid var(--line,#474e40);border-radius:12px"></label></div></div>`;
       },
       read: () => {
         const weight = Number(val('obWeight')), age = Number(val('obAge'));
@@ -369,6 +418,13 @@
         return `<fieldset class="ob-group"><legend class="ob-sr">Session length in minutes</legend><div class="ob-chips">${chips('obMinutes', presets.map(n => [n, `${n} min`]), custom ? '' : current)}</div></fieldset>`
           + `<label class="ob-field"><span>Or enter your own (10 to 120 minutes)</span><input id="obCustomMinutes" type="number" inputmode="numeric" min="10" max="120" value="${esc(custom)}"></label>`;
       },
+      bind: () => {
+        const presets = root.querySelectorAll('input[name="obMinutes"]');
+        presets.forEach(input => input.addEventListener('change', () => { $('obCustomMinutes').value = ''; }));
+        $('obCustomMinutes').addEventListener('input', () => {
+          if (val('obCustomMinutes')) presets.forEach(input => { input.checked = false; });
+        });
+      },
       read: () => {
         const custom = val('obCustomMinutes'), chosen = picked('obMinutes');
         const minutes = custom ? Number(custom) : Number(chosen);
@@ -379,16 +435,16 @@
     },
     style: {
       title: 'How do you like to train?',
-      lead: 'Choose a style and how hard the default workout should feel.',
+      lead: 'Pick a starting style and effort. You can change either before a workout.',
       render: u => {
         const mode = preset(u, 'style', u.trainingMode || 'traditional'), level = preset(u, 'style', u.workoutDifficulty);
         return `<fieldset class="ob-group"><legend>Training style</legend><div class="ob-cards">${radios('obMode', [
           ['traditional', 'Traditional sets', 'Sets and reps with rest between. The classic way.'],
           ['circuit', 'Guided circuit', 'Timed stations that move you along with sound cues. Quicker and lighter on equipment.']], mode)}</div></fieldset>`
           + `<fieldset class="ob-group"><legend>Difficulty</legend><div class="ob-cards">${radios('obDifficulty', [
-            ['light', 'Light', 'Leave plenty in the tank. Good for easing in or busy weeks.'],
+            ['light', 'Light', 'Aim to finish with about four good reps left.'],
             ['balanced', 'Balanced', 'Challenging but sustainable. Most people start here.'],
-            ['heavy', 'Heavy', 'Push close to your limit on key sets.']], level)}</div></fieldset>`;
+            ['heavy', 'Heavy', 'Prioritize heavier equipment while keeping a few good reps in reserve.']], level)}</div></fieldset>`;
       },
       read: () => {
         if (!picked('obMode')) return { error: 'Choose a training style.' };
@@ -463,7 +519,7 @@
     },
     strength: {
       title: 'Strength check',
-      lead: 'A recent hard set you really completed, like 155 lb for 8 reps. It sets your first weights. Not sure on a lift? Tick "Not sure" and we will learn it from your first sessions.',
+      lead: 'Enter any recent working sets you remember. Use the total including the bar for barbells, or the weight in one hand for dumbbells. Skip this if you’re unsure.',
       optional: true,
       render: u => `<div>${S().LIFTS.map(lift => {
         const ref = u.strengthRefs?.[lift] || (lift === 'bench' ? S().benchRef(u) : null);
@@ -498,7 +554,7 @@
     },
     limits: {
       title: 'Anything to go easy on?',
-      lead: 'Pick any areas that are sore, injured or cranky. Leave all unticked if none.',
+      lead: 'Select any areas where you need a gentler option. Leave blank if none.',
       optional: true,
       render: u => `<fieldset class="ob-group"><legend class="ob-sr">Areas to go easy on</legend><div class="ob-cards">${S().LIMITATION_AREAS.map(area => checkRow(`data-ob-limit="${area}"`, LIMIT_LABEL[area], '', (u.limitations || []).includes(area))).join('')}</div></fieldset>`
         + `<p class="ob-note">We start these movements lighter. This is not medical advice. If something hurts, see a doctor or physical therapist.</p>`,
@@ -506,7 +562,7 @@
     },
     phone: {
       title: 'Phone features',
-      lead: 'Switch on what you would like. Camera and microphone ask your phone for permission; nothing is recorded or uploaded.',
+      lead: 'Camera and voice are optional. Your device will ask permission. Speech recognition may use your device’s online service.',
       optional: true,
       render: u => `<div class="ob-cards">`
         + checkRow('id="obCamera"', 'Camera rep counting', 'Counts your reps with the front camera, on this device only. Needs camera permission.', u.preferences?.camera === true)
@@ -591,7 +647,7 @@
   function setError(text) {
     const box = $('obError');
     if (box) box.textContent = text || '';
-    if (text) { announce(text); }
+    if (text) { announce(text); box?.scrollIntoView?.({block:'nearest'}); }
   }
 
   function recordSkip(u, id) {
@@ -659,6 +715,16 @@
     recordSkip(u, ctx.view);
     save();
     advance(u, ctx.view);
+  }
+
+  function skipExtras() {
+    const u = userById(ctx?.userId);
+    if (!u || busy || ctx.returnToReview || ctx.view !== 'phone') return;
+    const remaining = plannedSteps(u).slice(plannedSteps(u).indexOf('phone'));
+    if (remaining.some(id => !['phone', 'music'].includes(id))) return;
+    attachDraft(u);
+    remaining.forEach(id => recordSkip(u, id));
+    go('review');
   }
 
   function setButtonsBusy(state) {
@@ -779,6 +845,7 @@
     const position = order.indexOf(view);
     const mode = draftOf(u)?.mode || 'full';
 
+    root.dataset.step = view;
     $('obBack').hidden = !(view !== 'intro' && (ctx.returnToReview || position > 0));
     $('obCount').textContent = step ? (ctx.returnToReview ? 'Editing' : `Step ${Math.max(1, position)} of ${total}`) : (view === 'review' ? 'Review' : (mode === 'full' ? 'Welcome' : 'Finish setting up'));
     const percent = view === 'intro' ? 0 : view === 'review' ? 100 : Math.max(0, Math.round(position / (order.length - 1) * 100));
@@ -791,7 +858,12 @@
       const who = emailOf();
       if (mode === 'full') {
         title = 'Welcome to Iron Six';
-        lead = `${who ? `Signed in as ${who}. ` : ''}A few quick questions, about two minutes, so your first workout fits you. Your answers stay on your profile and you can change any of them later.`;
+        lead = `${who ? `Signed in as ${who}. ` : ''}Set up your first workout in about two minutes. You can change your answers later.`;
+        inner = `<ol class="ob-intro">
+          <li><b aria-hidden="true">01</b><span><strong>Choose your goal</strong>Tell us about your training experience and what you want to improve.</span></li>
+          <li><b aria-hidden="true">02</b><span><strong>Build your schedule</strong>Pick your training days, session length and equipment.</span></li>
+          <li><b aria-hidden="true">03</b><span><strong>Find your starting weights</strong>Share a recent lift or start light and use your first sets to adjust.</span></li>
+        </ol>`;
       } else {
         title = 'Finish setting up';
         lead = 'Your training is saved and nothing changes in it. We are only missing a few things the program now uses:';
@@ -812,6 +884,10 @@
       const last = ctx.returnToReview ? 'Save' : 'Continue';
       foot.innerHTML = `<button type="submit" class="ob-btn primary" id="obNext">${last}</button>`
         + (step.optional ? `<button type="button" class="ob-link" id="obSkipStep">Skip this step</button>` : '');
+    }
+    if (view === 'phone' && !ctx.returnToReview && order[position + 1] === 'music') {
+      foot.insertAdjacentHTML('beforeend', '<button type="button" class="ob-link" id="obSkipExtras">Skip phone and music settings</button>');
+      $('obSkipExtras').addEventListener('click', skipExtras);
     }
     body.innerHTML = `${tag}<h2 class="ob-title" id="obTitle" tabindex="-1">${esc(title)}</h2>${lead ? `<p class="ob-lead">${esc(lead)}</p>` : ''}${inner}<div class="ob-error" id="obError" role="alert"></div>`;
     $('obScroll').scrollTop = 0;
@@ -861,6 +937,11 @@
 
   // ------------------------------------------------------------------ hooks
 
+  if (typeof activeUser === 'function' && S()?.isFresh(activeUser()) && !snoozed.has(activeUser().id)) {
+    injectStyles();
+    pendingProfile(true);
+    firstSeen = Date.now();
+  }
   const baseRenderAll = window.renderAll;
   if (typeof baseRenderAll === 'function') window.renderAll = function () { baseRenderAll(); check(); };
   // The session and cloud profile arrive after first paint; a short poll catches them.

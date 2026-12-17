@@ -61,3 +61,11 @@ test('the finish flow stores the estimate and History shows it with an explanati
     assert(html.indexOf('energy-estimate.js') > 0 && html.indexOf('energy-estimate.js') < html.indexOf('history-explorer.js'));
   }
 });
+
+test('a late correction does not count as exercise, and a long gap falls back to estimated time',()=>{
+  const start=Date.UTC(2026,9,14,17),minute=60000;
+  const rows=[{done:true,_completedAt:start,_updatedAt:start},{done:true,_completedAt:start+5*minute,_updatedAt:start+125*minute}];
+  assert.equal(energy.elapsedFromSets(rows),10);
+  rows[1]._completedAt=start+125*minute;
+  assert.equal(energy.elapsedFromSets(rows),null);
+});

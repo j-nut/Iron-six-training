@@ -13,7 +13,20 @@
     }
     return {sets,volume,hard};
   }
-  const bestE1=session=>{const out=new Map();for(const ex of session?.details||[])for(const s of ex.sets||[]){if(s?.done===false||window.IronSixLoadAccounting?.timed(ex,s))continue;const w=n(s.weight),r=n(s.reps);if(!w||!r||r>30)continue;const rir=s.rir==null||String(s.rir).trim()===''?0:n(s.rir);const e=w*(1+(r+rir)/30),key=String(ex.name||'').toLowerCase();if(e>(out.get(key)||0))out.set(key,e)}return out};
+  function bestE1(session){
+    const out=new Map();
+    for(const ex of session?.details||[])for(const set of ex.sets||[]){
+      if(set?.done===false||window.IronSixLoadAccounting?.timed(ex,set))continue;
+      const weight=window.IronSixLoadAccounting?.numeric(set.weight)??n(set.weight),reps=n(set.reps);
+      if(!(weight>0)||!Number.isInteger(reps)||reps<1||reps>30)continue;
+      const reserve=clamp(n(set.rir),0,5);
+      const estimate=typeof e1rmFromSet==='function'?e1rmFromSet({...set,_prescription:ex._repPrescription||ex.prescription}):
+        weight*(1+Math.min(reps+reserve,15)/30);
+      const key=String(ex.name||'').trim().toLowerCase();
+      if(key&&estimate>(out.get(key)||0))out.set(key,estimate);
+    }
+    return out;
+  }
   // Lifts whose last two sessions both fell at least 3% short of their best in the prior four weeks.
   function decliningLifts(history,now){
     const byLift=new Map();
@@ -31,7 +44,7 @@
     const history=(user?.history||[]).filter(h=>n(h.ts)>0&&n(h.ts)<=now&&sessionLoad(h).sets>0).sort((a,b)=>n(b.ts)-n(a.ts));
     const recent=history.filter(h=>now-n(h.ts)<=14*864e5),prior=history.filter(h=>now-n(h.ts)>14*864e5&&now-n(h.ts)<=28*864e5);
     const summarize=list=>list.reduce((a,h)=>{const l=sessionLoad(h);a.sessions++;a.sets+=l.sets;a.volume+=l.volume;a.hard+=l.hard;const e=n(h.readiness?.energy);if(e){a.energy+=e;a.energyN++}return a},{sessions:0,sets:0,volume:0,hard:0,energy:0,energyN:0});
-    const r=summarize(recent),p=summarize(prior),feedback=(user?.trainingFeedback||[]).filter(x=>now-n(x.ts)<=14*864e5),hardFeedback=feedback.filter(x=>x.feedback==='hard'||x.feedback==='pain').length,easyFeedback=feedback.filter(x=>x.feedback==='easy').length;
+    const r=summarize(recent),p=summarize(prior),feedback=(user?.trainingFeedback||[]).filter(x=>n(x.ts)>0&&n(x.ts)<=now&&now-n(x.ts)<=14*864e5),hardFeedback=feedback.filter(x=>x.feedback==='hard'||x.feedback==='pain').length,easyFeedback=feedback.filter(x=>x.feedback==='easy').length;
     const avgEnergy=r.energyN?r.energy/r.energyN:null,volumeChange=p.volume?((r.volume-p.volume)/p.volume)*100:null;
     // Load is judged against this lifter's own previous four weeks, not fixed set counts that
     // every regular trainee exceeds (which made the energy slider the only real signal).

@@ -84,14 +84,14 @@ test('within a session the next-set rules stay conservative', () => {
   assert.equal(recommend(u, bench, 0).load, 130, 'a failed set mid-session still lightens the next set');
 });
 
-test('an oversized jump on light dumbbells builds reps first, then moves up', () => {
+test('an oversized jump on light dumbbells builds reps without forcing a 50% jump', () => {
   const {baseline} = engine();
   const building = baseline(user([[1, lateral, [[10, 20, 2]]]]), lateral);
   assert.equal(building.load, 10, '10 → 15 lb is +50%, so stay at 10 lb');
   assert.equal(building.target, 21, 'and add a rep past the range instead');
   const ready = baseline(user([[1, lateral, [[10, 24, 2]]]]), lateral);
-  assert.equal(ready.load, 15, 'once reps are well past the range, take the jump');
-  assert.equal(ready.target, 12, 'at the bottom of the range');
+  assert.equal(ready.load, 10, 'additional reps cannot justify an automatic 50% jump');
+  assert.equal(ready.target, 24, 'cap extra reps while waiting for a smaller increment');
 });
 
 test('a 2.5 lb dumbbell setting allows smaller, direct jumps', () => {
@@ -131,4 +131,24 @@ test('the smallest-jump settings survive profile normalisation (sync, restore, r
   assert.equal(kept.capacities.dumbbellStep, 2.5);
   assert.equal(kept.capacities.barbellStep, 2.5);
   assert.equal(normalize({capacities: {}}).capacities.dumbbellStep, 5);
+});
+
+test('sparse dumbbells, pain, and failed minimum loads do not create harder targets',()=>{
+  const {recommend}=engine(),u=user([],{dumbbellWeights:[10,30]});
+  u.today={'0-0':{done:true,weight:'10',reps:'14',rir:'2'}};
+  assert.equal(recommend(u,curl,0).load,10);
+  Object.assign(u.today['0-0'],{reps:'3',rir:'0',feedback:'hard'});
+  assert(recommend(u,curl,0).reps<3);
+  u.today['0-0'].feedback='pain';
+  const stop=recommend(u,curl,0);
+  assert(stop.stop);assert.equal(stop.load,null);assert.equal(stop.reps,null);
+});
+test('a rotated lift is not a layoff, and limitations increase required reserve',()=>{
+  const {baseline,recommend}=engine(),u=user([[1,bench,[[135,8,2]]],[2,curl,[[25,8,2]]]]);
+  u.history[0].ts=Date.now()-20*864e5;
+  const rec=baseline(u,bench);
+  assert.equal(rec.load,135);assert.doesNotMatch(rec.detail,/welcome back/i);
+  u.today={'0-0':{done:true,weight:'135',reps:'8',rir:'2'}};
+  const limited=recommend(u,{...bench,_extraRir:2},0);
+  assert(limited.load<135||limited.reps<8);
 });

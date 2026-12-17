@@ -24,11 +24,30 @@ async function callGroq(apiKey:string,model:string,messages:any[],search:boolean
 function retryableProviderStatus(status:number){return status===400||status===408||status===429||status>=500}
 function recoveryReply(message:string,context:any,retryAfter:string|null){const wait=Number(retryAfter),suffix=Number.isFinite(wait)&&wait>0?` Try again in about ${Math.ceil(wait)} seconds.`:' Try again in a few seconds.';const current=context?.workout?.find((row:any)=>row?.name)?.name;return{reply:`The cloud Coach is temporarily rate-limited, but your workout data are still intact.${current?` I still have ${current} and the rest of today’s plan in context.`:''}${suffix}`,actions:[],videos:[],followUps:[String(message||'').slice(0,120)],model:'Iron Six cloud recovery',degraded:true}}
 
+// Synchronous across all deployments. tests/coach-health.test.js checks parity.
+function coachSafety(payload: any) {
+  const text = String(payload?.message || '').toLowerCase().replace(/[’']/g, '').replace(/[-\s]+/g, ' ');
+  const chest = /\b(?:chest (?:pain|pressure|tightness|discomfort|hurts?|aches?|is tight)|(?:pain|pressure|tightness|squeezing|discomfort) (?:in|on|across) (?:my |the )?chest)\b/.test(text);
+  const breathing = /\b(?:short(?:ness)? of breath|cant (?:breathe|catch my breath)|cannot breathe|difficulty breathing|trouble breathing|struggling to breathe)\b/.test(text);
+  const collapse = /\b(?:fainted|fainting|passed out|blacked out|unconscious|lost consciousness|collapsed|slurred speech|face droop(?:s|ing)?|sudden (?:weakness|numbness))\b/.test(text);
+  const pain = /\b(?:pain(?:ful)?|hurts?|injur(?:y|ed)|dizz(?:y|iness)|lightheaded|light headed|feel faint|about to faint|numbness|tingling|swollen|swelling)\b/.test(text.replace(/\bpain free\b/g, ''));
+  const sets = Object.values(payload?.context?.today || {});
+  const loggedPain = sets.some(row => row && typeof row === 'object' && 'feedback' in row && row.feedback === 'pain' && (!('done' in row) || row.done !== false));
+  if (!chest && !breathing && !collapse && !pain && !loggedPain) return null;
+  const emergency = chest || breathing || collapse;
+  const reply = emergency
+    ? 'Stop exercising now. If you have chest pain or trouble breathing now, fainted during exercise, or have sudden neurological symptoms, call your local emergency number immediately. Do not drive yourself. Seek medical advice before returning to exercise.'
+    : 'Stop the painful movement. If you feel dizzy or unwell, stop the session and get somewhere safe. Seek urgent medical care for sudden or severe symptoms. If pain persists or returns, consult a qualified healthcare professional before resuming that movement.';
+  return { reply, safety: emergency ? 'urgent' : 'pause', actions: [], videos: [], followUps: [], model: 'Iron Six safety guidance' };
+}
+
 export default {
   fetch: withSupabase({auth:'user'},async(req)=>{
     if(req.method!=='POST')return Response.json({error:'POST required'},{status:405})
-    const apiKey=Deno.env.get('GROQ_API_KEY');if(!apiKey)return Response.json({error:'Cloud Coach is not configured yet.'},{status:503})
     let body:any;try{body=await req.json()}catch(_){return Response.json({error:'Invalid JSON'},{status:400})}
+    const safety=coachSafety(body)
+    if(safety)return Response.json(safety,{headers:{'Cache-Control':'no-store'}})
+    const apiKey=Deno.env.get('GROQ_API_KEY');if(!apiKey)return Response.json({error:'Cloud Coach is not configured yet.'},{status:503})
     const message=String(body?.message||'').trim().slice(0,1200);if(!message)return Response.json({error:'Message required'},{status:400})
     const context=compactContext(body?.context),conversation=compactConversation(body?.conversation,message),search=wantsDemo(message),structured=search||wantsAction(message),requestedModel=search?SEARCH_MODEL:NORMAL_MODEL
     const messages=[{role:'system',content:`${SYSTEM}\n${formattingInstruction(structured)}${search?'\nThe user wants a demonstration. Prioritize a clear reputable exercise demonstration.':''}`},{role:'user',content:`TRANSPORT: cloud-hosted Iron Six Coach.\nACTIVE APP CONTEXT:\n${JSON.stringify(context)}\n\nContinue the conversation below using this live app context.`},...conversation,{role:'user',content:message}]

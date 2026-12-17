@@ -30,14 +30,26 @@
     controls.id = 'coachJumpControls';
     controls.setAttribute('aria-label', 'Coach chat navigation');
     controls.innerHTML = '<button type="button" id="coachJumpTop" aria-label="Go to top of coach chat">↑ Top</button><button type="button" id="coachJumpLatest" aria-label="Go to latest coach message">↓ Latest</button>';
-    coach.appendChild(controls);
-    controls.querySelector('#coachJumpTop').onclick = () => coach.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    controls.querySelector('#coachJumpLatest').onclick = () => {
-      const last = chat.lastElementChild || document.getElementById('coachForm');
-      last?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    controls.hidden = true;
+    chat.after(controls);
+    const jump = top => {
+      const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+      chat.scrollTo({top, behavior});
     };
+    controls.querySelector('#coachJumpTop').onclick = () => jump(0);
+    controls.querySelector('#coachJumpLatest').onclick = () => jump(chat.scrollHeight);
+    function update() {
+      controls.hidden = chat.scrollHeight <= chat.clientHeight + 1;
+    }
+    new MutationObserver(update).observe(chat, { childList:true, subtree:true });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(chat);
+    chat.addEventListener('load', update, true);
+    update();
     const style = document.createElement('style');
-    style.textContent = '#coachJumpControls{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));z-index:30;display:none;flex-direction:column;gap:8px}#coach.active #coachJumpControls{display:flex}#coachJumpControls button{border:1px solid var(--line);background:rgba(20,22,27,.94);color:var(--text);border-radius:999px;padding:10px 12px;min-height:42px;font-size:12px;font-weight:800;box-shadow:0 5px 18px rgba(0,0,0,.28)}';
+    style.textContent = `
+      #coachJumpControls:not([hidden]){display:flex;justify-content:flex-end;gap:8px;margin:8px 0}
+      #coachJumpControls button{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:4px 12px;font-weight:700;font-size:13px;padding:8px 14px;min-height:44px;cursor:pointer}
+    `;
     document.head.appendChild(style);
   }
 

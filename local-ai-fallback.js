@@ -2,6 +2,24 @@
   if (window.__ironSixLocalAiFetchWrapped) return;
   window.__ironSixLocalAiFetchWrapped = true;
 
+  // Synchronous across all deployments. tests/coach-health.test.js checks parity.
+  function coachSafety(payload) {
+    const text = String(payload?.message || '').toLowerCase().replace(/[’']/g, '').replace(/[-\s]+/g, ' ');
+    const chest = /\b(?:chest (?:pain|pressure|tightness|discomfort|hurts?|aches?|is tight)|(?:pain|pressure|tightness|squeezing|discomfort) (?:in|on|across) (?:my |the )?chest)\b/.test(text);
+    const breathing = /\b(?:short(?:ness)? of breath|cant (?:breathe|catch my breath)|cannot breathe|difficulty breathing|trouble breathing|struggling to breathe)\b/.test(text);
+    const collapse = /\b(?:fainted|fainting|passed out|blacked out|unconscious|lost consciousness|collapsed|slurred speech|face droop(?:s|ing)?|sudden (?:weakness|numbness))\b/.test(text);
+    const pain = /\b(?:pain(?:ful)?|hurts?|injur(?:y|ed)|dizz(?:y|iness)|lightheaded|light headed|feel faint|about to faint|numbness|tingling|swollen|swelling)\b/.test(text.replace(/\bpain free\b/g, ''));
+    const sets = Object.values(payload?.context?.today || {});
+    const loggedPain = sets.some(row => row && typeof row === 'object' && 'feedback' in row && row.feedback === 'pain' && (!('done' in row) || row.done !== false));
+    if (!chest && !breathing && !collapse && !pain && !loggedPain) return null;
+    const emergency = chest || breathing || collapse;
+    const reply = emergency
+      ? 'Stop exercising now. If you have chest pain or trouble breathing now, fainted during exercise, or have sudden neurological symptoms, call your local emergency number immediately. Do not drive yourself. Seek medical advice before returning to exercise.'
+      : 'Stop the painful movement. If you feel dizzy or unwell, stop the session and get somewhere safe. Seek urgent medical care for sudden or severe symptoms. If pain persists or returns, consult a qualified healthcare professional before resuming that movement.';
+    return { reply, safety: emergency ? 'urgent' : 'pause', actions: [], videos: [], followUps: [], model: 'Iron Six safety guidance' };
+  }
+  window.IronSixCoachSafety = coachSafety;
+
   const nativeFetch = window.fetch.bind(window);
   const MODEL = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
   const CLOUD_TIMEOUT_MS = 9000;
@@ -165,6 +183,8 @@
 
     let payload = {};
     try { payload = JSON.parse(init?.body || '{}'); } catch (_) {}
+    const safety = coachSafety(payload);
+    if (safety) return new Response(JSON.stringify(safety), {status:200, headers:{'Content-Type':'application/json','X-Iron-Six-Coach':'safety','Cache-Control':'no-store'}});
     const selected=payload?.context?.selectedExercise||window.__ironSixSelectedExercise;
     payload.context={...(payload.context||{}),selectedExercise:(payload?.context?.workout||[]).find(ex=>ex.name===selected?.name)||null};
 

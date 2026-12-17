@@ -87,11 +87,21 @@ function unloadedMainPenalty(u,e,pool,anchor){
 }
 
 const VERTICAL_FIRST={pull_a:'Pull-Up',pull_b:'Chin-Up',upper_a:'Pull-Up',upper_b:'Chin-Up',full_b:'Pull-Up',full_c:'Chin-Up',full2_a:'Chin-Up',full2_b:'Pull-Up',full_a:'Chin-Up'};
+// Favor simple, repeatable practice where a comparable option is available.
+// Keep all available alternatives for an explicit swap or limitation adjustment.
+function introductoryPreference(e,pool,preferDumbbells){
+  const name=String(e.name||'');
+  if(/good morning|pendlay|1½-rep|feet-elevated|ab wheel|bulgarian|diamond push|skull crusher|paused |meadows row/i.test(name))return 2000;
+  if(/^(pull-up|chin-up)$/i.test(name)&&pool.some(x=>x.name==='Band Lat Pulldown'))return 2000;
+  if(preferDumbbells&&/^(Goblet Squat|Dumbbell Romanian Deadlift|Dumbbell Bench Press|Dumbbell Shoulder Press|Chest-Supported Dumbbell Row)$/i.test(name))return -100;
+  return 0;
+}
 function programSlot(u,id,source,index,sets,priority=2,anchor=false){
+  const youth=Number(u.age)>0&&Number(u.age)<18,intro=youth||u.trainingLevel==='beginner';
   const key=u.program.currentWorkoutKey,exposure=Number(u.program.exposures[key])||0;
   // Strength keeps one benchmark per slot (the foundation lift) instead of rotating it every block.
   const goal=typeof programGoal==='function'?programGoal(u):'muscle',stableAnchor=anchor&&goal==='strength';
-  const variation=stableAnchor?0:anchor?Math.floor(exposure/4)%3:exposure%3;
+  const variation=stableAnchor||intro?0:anchor?Math.floor(exposure/4)%3:exposure%3;
   const original=programOptions(source,variation,u)[index]||[];
   let pool=[...original];
 
@@ -139,7 +149,7 @@ function programSlot(u,id,source,index,sets,priority=2,anchor=false){
 
   const cacheVersion='v5';
   const difficulty=window.IronSixDifficulty?.effectiveFor(u)||'balanced';
-  const token=`${cacheVersion}:${key}:${id}:${stableAnchor?'block-strength':anchor?'block'+Math.floor(exposure/4):exposure}${['heavy','bodyweight'].includes(difficulty)?':difficulty:'+difficulty:''}`;
+  const token=`${cacheVersion}:${key}:${id}${intro?youth?':youth':':beginner':''}:${stableAnchor?'block-strength':anchor?'block'+Math.floor(exposure/4):exposure}${['heavy','bodyweight'].includes(difficulty)?':difficulty:'+difficulty:''}`;
   const cached=u.program.selectionCache[token];
   let selected=pool.find(e=>e.name===cached);
   if(!selected){
@@ -151,13 +161,23 @@ function programSlot(u,id,source,index,sets,priority=2,anchor=false){
       const patternPenalty=anchor?0:patternRecentPenalty(u,e);
       const equipmentPenalty=equipmentPreferencePenalty(u,id,e,pool,anchor);
       // A strength benchmark ignores recency and A/B variety: the builder's listed order (barbell first) wins.
-      const history=stableAnchor?i*6:exactPenalty(e)+counterpartPenalty(u,key,e);
-      return {e,score:history+patternPenalty+legacyBias+noEquipmentBias+equipmentPenalty+lowStimulusPenalty(e,pool)+unloadedMainPenalty(u,e,pool,anchor)+(window.IronSixDifficulty?.selectionPenalty(u,e)||0)};
+      const history=stableAnchor||intro?i*6:exactPenalty(e)+counterpartPenalty(u,key,e);
+      const practice=intro?introductoryPreference(e,pool,youth||goal!=='strength'||!u.strengthRefs?.[e.seedKey]):0;
+      return {e,score:practice+history+patternPenalty+legacyBias+noEquipmentBias+equipmentPenalty+lowStimulusPenalty(e,pool)+unloadedMainPenalty(u,e,pool,anchor)+(window.IronSixDifficulty?.selectionPenalty(u,e)||0)};
     }).sort((a,b)=>a.score-b.score||stableNumber(`${token}:${a.e.name}`)-stableNumber(`${token}:${b.e.name}`))[0].e;
     u.program.selectionCache[token]=selected.name;
   }
-  const reason=stableAnchor?'Benchmark lift: kept the same so strength progress is measured on one lift.':anchor?'Benchmark lift: repeat within the block to measure progress.':'Accessory selected to balance recent work, A/B variety, available equipment, and free-weight priority.';
+  const reason=intro?'Repeat a consistent movement to build control and practice technique.':stableAnchor?'Benchmark lift: kept the same so strength progress is measured on one lift.':anchor?'Benchmark lift: repeat within the block to measure progress.':'Accessory selected to balance recent work, A/B variety, available equipment, and free-weight priority.';
   const result={...selected,sets,priority,prescription:String(selected.prescription).replace(/^.*then \d+ ×\s*/,sets+' × ').replace(/^\d+ ×\s*/,sets+' × '),_programSlot:id,_anchor:anchor,_selectionReason:reason,_alternatives:pool.filter(e=>e.name!==selected.name).map(e=>({...e,sets,priority}))};
+  if(youth){
+    const controlled=ex=>{
+      const prescription=String(ex.prescription||'').replace(/^.*then \d+ ×\s*/,sets+' × ');
+      if(equipmentClass(ex)!=='free'&&!ex.requiresCustom?.length)return prescription;
+      if(/(?:^|[×x]\s*)\d+(?:\s*[–-]\s*\d+)?\s*s(?:ec(?:ond)?s?)?\b/i.test(prescription))return prescription;
+      return prescription.replace(/(\d+)\s*([–-])\s*(\d+)/,(range,lo)=>Number(lo)<8?'8–12':range);
+    };
+    return {...result,prescription:controlled(result),_goal:goal,_alternatives:result._alternatives.map(e=>({...e,prescription:controlled(e)}))};
+  }
   if(goal==='muscle'||typeof goalPrescription!=='function')return result;
   // Goal ranges apply to the chosen lift and every swap option, so a swap keeps the goal's reps.
   const main=priority===1;

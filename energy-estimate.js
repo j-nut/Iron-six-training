@@ -53,7 +53,12 @@
    * first set itself). Returns null when the timestamps can't describe a real session: sets logged all
    * at once afterwards, or a workout resumed across days. */
   function elapsedFromSets(today) {
-    const stamps = Object.values(today || {}).filter(s => s && s.done && num(s._updatedAt) > 0).map(s => Number(s._updatedAt)).sort((a, b) => a - b);
+    // A correction or feedback edit can happen hours after the lift.
+    // Legacy drafts have only the edit timestamp.
+    const stamps = Object.values(today || {}).filter(s => s?.done)
+      .map(s => num(s._completedAt) || num(s._updatedAt)).filter(t => t > 0).sort((a, b) => a - b);
+    // A long interruption cannot reliably be counted as active gym time.
+    if (stamps.some((t, i) => i && t - stamps[i - 1] > 45 * 60000)) return null;
     if (stamps.length < 2) return null;
     const minutes = (stamps[stamps.length - 1] - stamps[0]) / 60000 + 1.5 + WARMUP_MINUTES;
     return minutes >= 8 && minutes <= 240 ? Math.round(minutes) : null;
